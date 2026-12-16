@@ -1,6 +1,6 @@
 import { prepare } from '../config/database.js';
 import { brandsForSetting } from '../services/dealCuration.js';
-import { diversifyDeals } from '../services/catalogDiversity.js';
+import { diversifyDealPages } from '../services/catalogDiversity.js';
 
 export const getDeals = (req, res) => {
   const { page = 1, limit = 20, category, minDiscount = 0, search, active = 1 } = req.query;
@@ -170,18 +170,18 @@ export const getPublicDeals = (req, res) => {
   if (homepageMix) {
     const ordered = prepare(sql).all(...params);
     const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
-    const mixed = diversifyDeals(ordered, {
+    const pages = diversifyDealPages(ordered, {
       brands: brandsForSetting(brandRow),
       pageSize
     });
-    const start = (pageNumber - 1) * pageSize;
+    const total = pages.reduce((sum, page) => sum + page.length, 0);
     return res.json({
-      deals: mixed.slice(start, start + pageSize),
+      deals: pages[pageNumber - 1] || [],
       pagination: {
         page: pageNumber,
         limit: pageSize,
-        total: mixed.length,
-        pages: Math.max(1, Math.ceil(mixed.length / pageSize))
+        total,
+        pages: Math.max(1, pages.length)
       },
       seed: responseSeed
     });

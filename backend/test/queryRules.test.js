@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import initSqlJs from 'sql.js';
 import { buildEbaySearchParams, shouldFetchNextEbayPage } from '../src/services/ebayService.js';
-import { diversifyDeals, isSunglassesDeal } from '../src/services/catalogDiversity.js';
+import { diversifyDealPages, diversifyDeals, isSunglassesDeal } from '../src/services/catalogDiversity.js';
 import { RuleRunQueue } from '../src/services/ruleRunQueue.js';
 import { aliExpressOfficialFlag } from '../src/services/aliexpressService.js';
 import { shopNameIsBrandStore } from '../src/services/dealCuration.js';
@@ -185,8 +185,9 @@ test('homepage caps sunglasses and a single brand, and still fills a short page'
   assert.equal(page.length, 20);
 
   const onlySun = Array.from({ length: 30 }, (_, i) => ({ id: i, title: 'Gucci sunglasses', category_name: 'Sunglasses' }));
-  const filled = diversifyDeals(onlySun, { brands: ['Gucci'], pageSize: 10 });
-  assert.equal(filled.length, 10);
+  const sunPages = diversifyDealPages(onlySun, { brands: ['Gucci'], pageSize: 10 });
+  assert.equal(sunPages[0].length, 10);
+  assert.equal(sunPages.flat().length, onlySun.length);
 });
 
 test('an AliExpress shop is official only from an API flag or the brand store name', () => {
