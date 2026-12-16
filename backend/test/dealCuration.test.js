@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_LUXURY_BRANDS,
+  aliexpressRejectionReason,
+  aliexpressSearchQueries,
+  ebayRejectionReason,
+  isNewRetailCondition,
   listingRejectionReason,
   parseBrandList,
   syncAllowList,
@@ -19,8 +23,20 @@ test('keeps a complete luxury listing and rejects parts, replicas, and off-list 
       condition: 'Pre-owned',
       brands
     }),
+    'condition'
+  );
+  assert.equal(
+    listingRejectionReason({
+      title: 'Rolex Submariner 16610 with box and papers',
+      condition: 'New',
+      brands
+    }),
     null
   );
+  assert.equal(isNewRetailCondition('New with tags'), true);
+  assert.equal(isNewRetailCondition('New in box'), true);
+  assert.equal(isNewRetailCondition('New without tags'), false);
+  assert.equal(isNewRetailCondition('Certified - Refurbished'), false);
   assert.equal(
     listingRejectionReason({
       title: 'Casio G-Shock',
@@ -82,6 +98,82 @@ test('a saved allow-list gains the owner brands without replacing a cleared list
   assert.equal(synced.startsWith('Rolex\nOmega'), true);
   assert.equal(syncAllowList(''), '');
   assert.equal(syncAllowList('Rolex\nInvicta\nMichael Kors\nCoach\nRay-Ban\nFossil'), 'Rolex\nInvicta\nMichael Kors\nCoach\nRay-Ban\nFossil');
+});
+
+test('AliExpress requires the brand in the title and an official shop', () => {
+  const allow = ['Rolex', 'Gucci', 'Omega'];
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Gucci Marmont shoulder bag',
+      shopName: 'Gucci Official Store',
+      condition: 'New',
+      brands: allow
+    }),
+    null
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Omega Seamaster',
+      official: true,
+      condition: 'New',
+      brands: allow
+    }),
+    null
+  );
+  assert.equal(aliexpressRejectionReason({ title: 'Omega Seamaster', condition: 'New', brands: allow }), 'seller');
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Marmont shoulder bag',
+      shopName: 'Gucci Official Store',
+      condition: 'New',
+      brands: allow
+    }),
+    'brand'
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Gucci Marmont bag',
+      shopName: 'Gucci Official Store',
+      condition: 'New',
+      brands: allow,
+      discountPercent: 91
+    }),
+    'discount'
+  );
+  assert.equal(aliexpressRejectionReason({ title: 'Rolex style Submariner', shopName: 'Rolex', condition: 'New', brands: allow }), 'junk');
+  assert.equal(aliexpressRejectionReason({ title: 'Replica Omega watch', shopName: 'Omega', condition: 'New', brands: allow }), 'junk');
+  assert.equal(aliexpressRejectionReason({ title: 'AAA 1:1 Gucci mirror copy', shopName: 'Gucci', condition: 'New', brands: allow }), 'junk');
+  assert.equal(aliexpressRejectionReason({ title: 'inspired Gucci bag', shopName: 'Gucci', condition: 'New', brands: allow }), 'junk');
+  assert.equal(aliexpressRejectionReason({ title: 'homage knock-off watch', shopName: 'Gucci Official Store', condition: 'New', brands: allow }), 'junk');
+  assert.equal(aliexpressRejectionReason({ title: 'plastic fashion watch', condition: 'New', brands: allow }), 'brand');
+  const queries = aliexpressSearchQueries(['Rolex', 'Hermès', 'Hermes', 'LV', 'Gucci'], { limit: 6 });
+  assert.deepEqual(queries, ['Rolex watch', 'Rolex bag', 'Rolex sunglasses', 'Hermès watch', 'Hermès bag', 'Hermès sunglasses']);
+});
+
+test('eBay keeps new listings from reputable sellers and rejects steep discounts', () => {
+  const item = {
+    title: 'Rolex Submariner',
+    condition: 'New with tags',
+    brands,
+    discountPercent: 40
+  };
+  assert.equal(ebayRejectionReason({ ...item, seller: { topRated: true } }), null);
+  assert.equal(ebayRejectionReason({ ...item, seller: { feedbackPercent: 98.4, feedbackScore: 500 } }), null);
+  assert.equal(ebayRejectionReason({ ...item, seller: { feedbackPercent: 99, feedbackScore: 499 } }), 'seller');
+  assert.equal(ebayRejectionReason({ ...item, seller: { feedbackPercent: 97, feedbackScore: 2000 } }), 'seller');
+  assert.equal(ebayRejectionReason(item), 'seller');
+  assert.equal(ebayRejectionReason({ ...item, condition: 'Pre-owned', seller: { topRated: true } }), 'condition');
+  assert.equal(ebayRejectionReason({ ...item, title: 'Rolex no box no papers', seller: { topRated: true } }), 'junk');
+  assert.equal(ebayRejectionReason({ ...item, discountPercent: 80, seller: { topRated: true } }), null);
+  assert.equal(ebayRejectionReason({ ...item, discountPercent: 81, seller: { topRated: true } }), 'discount');
+  assert.equal(
+    listingRejectionReason({
+      title: 'Rolex Submariner AAA mirror',
+      condition: 'New',
+      brands
+    }),
+    'junk'
+  );
 });
 
 test('an empty allow-list does not filter by brand', () => {

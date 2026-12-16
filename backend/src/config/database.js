@@ -368,6 +368,17 @@ export async function initDatabase() {
     // Column already exists
   }
 
+  try {
+    db.run('ALTER TABLE deals ADD COLUMN seller_feedback_score INTEGER');
+  } catch {
+    /* column exists */
+  }
+  try {
+    db.run('ALTER TABLE deals ADD COLUMN seller_top_rated INTEGER');
+  } catch {
+    /* column exists */
+  }
+
   // Create unique index on source_item_id to prevent duplicates
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_deals_source_item_id ON deals(source_item_id) WHERE source_item_id IS NOT NULL AND source_item_id != ''`);

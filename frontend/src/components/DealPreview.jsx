@@ -3,23 +3,7 @@ import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import { trackOutboundDealClick } from '../utils/analytics';
 import AffiliateDisclosure from './AffiliateDisclosure';
-
-function SourceBadge({ source }) {
-  if (source === 'banggood') {
-    return (
-      <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center text-white text-xs font-bold shadow" title="Banggood">
-        B
-      </div>
-    );
-  }
-  return (
-    <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shadow" title="eBay">
-      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white">
-        <path d="M5.517 8.058c-1.793 0-2.98 1.016-2.98 2.73v.167c0 1.594 1.065 2.73 2.98 2.73 1.092 0 1.835-.32 2.312-.97l-.935-.779c-.337.392-.74.598-1.377.598-.934 0-1.497-.473-1.614-1.28h4.115v-.466c0-1.714-1.187-2.73-2.501-2.73zm-.09 1.151c.72 0 1.208.4 1.282 1.186H3.458c.107-.72.574-1.186 1.97-1.186zm13.09-1.151c-1.793 0-2.98 1.016-2.98 2.73v.167c0 1.594 1.065 2.73 2.98 2.73 1.092 0 1.835-.32 2.312-.97l-.935-.779c-.337.392-.74.598-1.377.598-.934 0-1.497-.473-1.614-1.28h4.115v-.466c0-1.714-1.187-2.73-2.501-2.73zm-.09 1.151c.72 0 1.208.4 1.282 1.186h-2.251c.107-.72.574-1.186 1.97-1.186zM8.67 5.233v4.825h-.033c-.28-.533-.86-.928-1.704-.928-1.472 0-2.358 1.122-2.358 2.73v.167c0 1.608.886 2.73 2.358 2.73.844 0 1.424-.395 1.704-.928h.033v.786h1.319V5.233H8.67zm-1.48 5.048c.747 0 1.245.506 1.245 1.579v.167c0 1.073-.498 1.579-1.246 1.579-.747 0-1.245-.506-1.245-1.58v-.166c0-1.073.498-1.58 1.245-1.58zm6.727-2.223l-1.77 5.55h-.033l-1.77-5.55h-1.397l2.432 7.07-.148.433c-.165.482-.436.647-.886.647-.181 0-.363-.017-.526-.05v1.15c.23.05.479.084.754.084.992 0 1.533-.44 1.934-1.654l2.808-7.68h-1.398z" />
-      </svg>
-    </div>
-  );
-}
+import SourceBadge from './SourceBadge';
 
 function formatMoney(amount, currency = 'USD') {
   const n = Number(amount);
@@ -66,11 +50,11 @@ export default function DealPreview({ deal, loading, error, className = '', foot
           className="w-full h-full object-cover"
         />
         {showDiscount && (
-          <div className="absolute top-3 left-3 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+          <div className="absolute top-3 start-3 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
             -{deal.discount_percent}%
           </div>
         )}
-        <div className="absolute top-3 right-3">
+        <div className="absolute top-3 end-3 max-w-[46%]">
           <SourceBadge source={deal.source} />
         </div>
         {deal.category_name && (
@@ -81,7 +65,10 @@ export default function DealPreview({ deal, loading, error, className = '', foot
       </div>
 
       <div className="mt-6 space-y-4">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900 leading-snug">{deal.title}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold text-gray-900 leading-snug">{deal.title}</h1>
+          <SourceBadge source={deal.source} />
+        </div>
 
         <div className="flex flex-wrap items-end gap-3">
           {showDiscount && (

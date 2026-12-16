@@ -39,6 +39,13 @@ const TITLE_JUNK = [
   /\b1\s*:\s*1\b/,
   /\bunbranded\b/i,
   /\bstyle\b/i,
+  /\bAAA\+?\b/,
+  /\bmirror\b/i,
+  /\bcopy\b/i,
+  /\bno\s+box\b/i,
+  /\bno\s+papers?\b/i,
+  /\bwithout\s+(the\s+)?(box|papers)\b/i,
+  /\b(box|papers)\s+not\s+included\b/i,
   /\bfor parts\b/i,
   /\bparts only\b/i,
   /\bnot working\b/i,
@@ -122,13 +129,91 @@ export function titleMatchesBrand(title, brands) {
   return false;
 }
 
-export function listingRejectionReason({ title, condition, brands }) {
-  const conditionText = String(condition || '');
-  if (/for parts|not working|parts only|for repair/i.test(conditionText)) return 'condition';
+/** New, new with tags, or new in/with box. Used, pre-owned, and refurbished do not pass. */
+export function isNewRetailCondition(condition) {
+  const text = fold(condition).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!text) return false;
+  if (/\b(used|pre owned|preowned|refurbished|for parts|open box|like new)\b/.test(text)) return false;
+  if (/\bwithout tags\b/.test(text) || /\bwith defects\b/.test(text)) return false;
+  return text === 'new' || text === 'brand new' || text === 'new with tags' || text === 'new with box' || text === 'new in box';
+}
+
+/** More than 80% below the published original price. */
+export function isSteepDiscount({ discountPercent, originalPrice, currentPrice }) {
+  const discount = Number(discountPercent);
+  if (Number.isFinite(discount) && discount > 80) return true;
+  const original = Number(originalPrice);
+  const current = Number(currentPrice);
+  if (Number.isFinite(original) && original > 0 && Number.isFinite(current) && current >= 0) {
+    return (original - current) / original > 0.8;
+  }
+  return false;
+}
+
+/** Top-rated, or at least 98% positive with 500 feedback. Missing seller data does not pass. */
+export function isReputableEbaySeller(seller = {}) {
+  if (seller.topRated === true || seller.topRated === 1 || seller.seller_top_rated === 1) return true;
+  const percent = Number(String(seller.feedbackPercent ?? seller.seller_rating ?? '').replace('%', ''));
+  const score = Number(seller.feedbackScore ?? seller.seller_feedback_score);
+  return Number.isFinite(percent) && Number.isFinite(score) && percent >= 98 && score >= 500;
+}
+
+export function listingRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
+  if (!isNewRetailCondition(condition)) return 'condition';
   const name = String(title || '');
-  if (TITLE_JUNK.some((pattern) => pattern.test(name))) return 'junk';
+  if (/for parts|not working|parts only|for repair/i.test(String(condition || '')) || TITLE_JUNK.some((pattern) => pattern.test(name))) {
+    return 'junk';
+  }
+  if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
   if (brands && brands.length > 0 && !titleMatchesBrand(name, brands)) return 'brand';
   return null;
+}
+
+export function ebayRejectionReason(input) {
+  const base = listingRejectionReason(input);
+  if (base) return base;
+  if (!isReputableEbaySeller(input.seller || input)) return 'seller';
+  return null;
+}
+
+function isOfficialAliExpress({ shopName, official, brands }) {
+  if (official === true || official === 1 || official === 'true' || official === '1') return true;
+  return !!(shopName && brands && brands.length > 0 && titleMatchesBrand(shopName, brands));
+}
+
+/**
+ * AliExpress: brand must be in the title, and the shop must be that brand or marked official.
+ * Counterfeit wording and discounts over 80% still fail. Zero matches is acceptable.
+ */
+export function aliexpressRejectionReason({ title, condition, brands, shopName, official, discountPercent, originalPrice, currentPrice }) {
+  if (!isNewRetailCondition(condition || 'New')) return 'condition';
+  const name = `${title || ''} ${shopName || ''}`;
+  if (TITLE_JUNK.some((pattern) => pattern.test(name))) return 'junk';
+  if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
+  if (!brands || brands.length === 0 || !titleMatchesBrand(title, brands)) return 'brand';
+  if (!isOfficialAliExpress({ shopName, official, brands })) return 'seller';
+  return null;
+}
+
+/** "<brand> watch|bag|sunglasses" queries, skipping duplicate and very short names. */
+export function aliexpressSearchQueries(brands, { limit = 30 } = {}) {
+  const kinds = ['watch', 'bag', 'sunglasses'];
+  const seen = new Set();
+  const names = [];
+  for (const brand of brands || []) {
+    const key = fold(brand);
+    if (key.length < 4 || seen.has(key)) continue;
+    seen.add(key);
+    names.push(String(brand).trim());
+  }
+  const queries = [];
+  for (const name of names) {
+    for (const kind of kinds) {
+      queries.push(`${name} ${kind}`);
+      if (queries.length >= limit) return queries;
+    }
+  }
+  return queries;
 }
 
 export function upgradeEbayImageUrl(url) {
@@ -152,6 +237,7 @@ export function applyCatalogCuration(db, rows, brands) {
   let deactivated = 0;
   let images = 0;
   let duplicates = 0;
+  const byReason = {};
   const active = [];
 
   for (const row of rows) {
@@ -162,14 +248,38 @@ export function applyCatalogCuration(db, rows, brands) {
       images++;
     }
     if (!Number(row.is_active)) continue;
-    const reason = listingRejectionReason({
-      title: row.title,
-      condition: row.condition,
-      brands
-    });
+    const source = String(row.source || 'ebay').toLowerCase();
+    const pricing = {
+      discountPercent: row.discount_percent,
+      originalPrice: row.original_price,
+      currentPrice: row.current_price
+    };
+    const reason = source === 'aliexpress'
+      ? aliexpressRejectionReason({
+          title: row.title,
+          condition: row.condition || 'New',
+          brands,
+          shopName: row.seller_name,
+          ...pricing
+        })
+      : source === 'ebay'
+        ? ebayRejectionReason({
+            title: row.title,
+            condition: row.condition,
+            brands,
+            seller: row,
+            ...pricing
+          })
+        : listingRejectionReason({
+            title: row.title,
+            condition: row.condition,
+            brands,
+            ...pricing
+          });
     if (reason) {
       db.run('UPDATE deals SET is_active = 0 WHERE id = ?', [row.id]);
       deactivated++;
+      byReason[reason] = (byReason[reason] || 0) + 1;
       continue;
     }
     active.push(row);
@@ -199,5 +309,5 @@ export function applyCatalogCuration(db, rows, brands) {
     }
   }
 
-  return { deactivated, images, duplicates };
+  return { deactivated, images, duplicates, byReason };
 }
