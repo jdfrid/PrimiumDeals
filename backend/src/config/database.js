@@ -1,5 +1,5 @@
 import initSqlJs from 'sql.js';
-import { DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
+import { DEFAULT_LUXURY_BRANDS, syncAllowList } from '../services/dealCuration.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -401,9 +401,15 @@ export async function initDatabase() {
     }
   }
 
-  const brandSetting = db.exec(`SELECT key FROM settings WHERE key = 'luxury_brands'`);
+  const brandSetting = db.exec(`SELECT value FROM settings WHERE key = 'luxury_brands'`);
   if (brandSetting.length === 0 || brandSetting[0].values.length === 0) {
     db.run('INSERT INTO settings (key, value) VALUES (?, ?)', ['luxury_brands', DEFAULT_LUXURY_BRANDS.join('\n')]);
+  } else {
+    const current = brandSetting[0].values[0][0];
+    const next = syncAllowList(current);
+    if (next !== current) {
+      db.run('UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?', [next, 'luxury_brands']);
+    }
   }
 
   try {

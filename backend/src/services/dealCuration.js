@@ -19,8 +19,12 @@ export const DEFAULT_LUXURY_BRANDS = [
   'Jimmy Choo', 'Christian Louboutin', 'Louboutin', 'Manolo Blahnik', 'Berluti',
   'Tiffany', 'Tiffany & Co', 'Van Cleef', 'David Yurman', 'Mikimoto', 'Graff',
   'Harry Winston', 'Boucheron', 'Chaumet', 'Messika', 'Pomellato', 'Buccellati',
-  'Off-White', 'The Row'
+  'Off-White', 'The Row',
+  'Invicta', 'Michael Kors', 'Coach', 'Ray-Ban', 'Fossil'
 ];
+
+/** Brands added after the first allow-list seed. Startup appends any that are missing. */
+export const OWNER_ALLOWLIST_ADDITIONS = ['Invicta', 'Michael Kors', 'Coach', 'Ray-Ban', 'Fossil'];
 
 const TITLE_JUNK = [
   /\breplica\b/i,
@@ -82,7 +86,24 @@ export function parseBrandList(value) {
 
 export function brandsForSetting(row) {
   if (!row) return DEFAULT_LUXURY_BRANDS.slice();
-  return parseBrandList(row.value);
+  const synced = syncAllowList(row.value);
+  if (!String(synced || '').trim()) return [];
+  return parseBrandList(synced);
+}
+
+/**
+ * Keep a saved allow-list, and append Invicta, Michael Kors, Coach, Ray-Ban, and Fossil
+ * when they are absent so startup cleanup does not drop those existing deals.
+ * A blank list still means "do not filter by brand" and is left blank.
+ */
+export function syncAllowList(storedValue) {
+  const raw = storedValue == null ? '' : String(storedValue);
+  if (!raw.trim()) return raw;
+  const current = parseBrandList(raw);
+  const folded = new Set(current.map((brand) => fold(brand)));
+  const missing = OWNER_ALLOWLIST_ADDITIONS.filter((brand) => !folded.has(fold(brand)));
+  if (missing.length === 0) return raw;
+  return `${raw.replace(/\s*$/, '')}\n${missing.join('\n')}`;
 }
 
 export function titleMatchesBrand(title, brands) {
@@ -92,7 +113,8 @@ export function titleMatchesBrand(title, brands) {
     if (!token) continue;
     const pattern = token
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/\\\s+/g, '\\s+')
+      .replace(/-/g, '[-\\s]?')
+      .replace(/\s+/g, '[-\\s]?')
       .replace(/&/g, '(?:&|and)');
     const re = new RegExp(`(?:^|[^a-z0-9])${pattern}(?:[^a-z0-9]|$)`, 'i');
     if (re.test(foldedTitle)) return true;
