@@ -18,8 +18,6 @@ const PRIORITY_OFFICIAL_BRANDS = ['Fossil', 'Michael Kors', 'Coach', 'Ray-Ban', 
 export const ALIEXPRESS_GENUINE_QUERIES = [
   'OLEVS watch',
   'OLEVS Official Store',
-  'Pagani Design watch',
-  'Pagani Design Official Store',
   'BERNY watch',
   'BERNY Official Store',
   'BAGSMART backpack',
