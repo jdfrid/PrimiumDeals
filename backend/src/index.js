@@ -47,12 +47,26 @@ import { clearFabricatedDiscounts } from './services/dealPricing.js';
 import { applyCatalogCuration, brandsForSetting } from './services/dealCuration.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
+import {
+  redirectAlternateHosts,
+  sendRobots,
+  sendSitemap,
+  sendSitemapDeals,
+  sendSitemapStatic,
+  sendStorefront,
+  readIndexHtml
+} from './services/storefrontSeo.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
+app.use(redirectAlternateHosts);
+app.get('/robots.txt', sendRobots);
+app.get('/sitemap.xml', (req, res) => sendSitemap(req, res, prepare));
+app.get('/sitemap-static.xml', (req, res) => sendSitemapStatic(req, res, prepare));
+app.get('/sitemap-deals-:page.xml', (req, res) => sendSitemapDeals(req, res, prepare));
 // Register API before static so POST /api/* never hits the SPA or a stray file under dist/.
 app.use('/api', routes);
 app.use('/api', (req, res) => {
@@ -67,16 +81,23 @@ app.use(express.static(distDir));
  * Public storefront uses index.html; admin UI is a separate SPA (admin.html) so routing cannot bleed.
  */
 app.get('*', (req, res) => {
-  res.set({
-    'Cache-Control': 'no-store, private, max-age=0',
-    Pragma: 'no-cache'
-  });
   const p = req.path;
-  const spaFile =
-    p === '/admin' || p.startsWith('/admin/')
-      ? 'admin.html'
-      : 'index.html';
-  res.sendFile(path.join(distDir, spaFile));
+  if (p === '/admin' || p.startsWith('/admin/')) {
+    res.set({
+      'Cache-Control': 'no-store, private, max-age=0',
+      Pragma: 'no-cache'
+    });
+    res.sendFile(path.join(distDir, 'admin.html'));
+    return;
+  }
+  let html;
+  try {
+    html = readIndexHtml(distDir);
+  } catch {
+    res.status(503).type('text/plain').send('Storefront is not built');
+    return;
+  }
+  sendStorefront(req, res, { html, prepare });
 });
 
 async function initializeAdmin() {

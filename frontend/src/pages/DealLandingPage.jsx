@@ -66,7 +66,7 @@ export default function DealLandingPage() {
           footer={
             deal ? (
               <>
-                <DealPreviewTrackCta dealId={deal.id} />
+                <DealPreviewTrackCta deal={deal} />
                 <button
                   type="button"
                   onClick={copyShareLink}

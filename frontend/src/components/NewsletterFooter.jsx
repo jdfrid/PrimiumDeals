@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mail, ArrowRight, Check, Loader } from 'lucide-react';
 import api from '../services/api';
+import { trackSignUp } from '../utils/analytics';
 
 export default function NewsletterFooter() {
   const [email, setEmail] = useState('');
@@ -33,12 +34,7 @@ export default function NewsletterFooter() {
         setEmail('');
         
         // GA4: Track subscription
-        if (typeof window.gtag === 'function') {
-          window.gtag('event', 'subscribe', {
-            method: 'footer',
-            email_domain: email.split('@')[1]
-          });
-        }
+        trackSignUp('footer');
       }
     } catch (err) {
       setError('Failed to subscribe. Please try again.');

@@ -6,6 +6,7 @@ import api from '../services/api';
 import NewsletterPopup from '../components/NewsletterPopup';
 import NewsletterFooter from '../components/NewsletterFooter';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
+import AffiliateDisclosure from '../components/AffiliateDisclosure';
 
 // Source icons for different providers
 const SourceIcon = ({ source }) => {
@@ -127,6 +128,7 @@ function DealCard({ deal }) {
           <ShoppingBag size={16} />
           View Deal
         </Link>
+        <AffiliateDisclosure className="mt-2" />
       </div>
     </div>
   );
@@ -268,6 +270,7 @@ export default function HomePage() {
           </div>
           <div className="flex items-center gap-4">
             <a href="/terms" className="hover:text-orange-400 transition-colors">Terms of Service</a>
+            <a href="/privacy" className="hover:text-orange-400 transition-colors">Privacy</a>
             <a href="/contact" className="hover:text-orange-400 transition-colors">Contact</a>
           </div>
         </div>
@@ -389,7 +392,7 @@ export default function HomePage() {
                 <Star className="text-yellow-300 fill-yellow-300" size={20} />
                 <span className="text-white/90 text-sm font-medium">Exclusive Luxury Deals</span>
               </div>
-              <h2 className="text-2xl md:text-3xl font-bold mb-2">Premium Brands, Unbeatable Prices</h2>
+              <h1 className="text-2xl md:text-3xl font-bold mb-2">Premium Brands, Real Prices</h1>
               <p className="text-white/90">Watches, handbags, and jewelry from recognized luxury brands.</p>
             </div>
             <div className="text-center md:text-right">
@@ -528,6 +531,7 @@ export default function HomePage() {
               <h3 className="font-bold mb-4">Links</h3>
               <ul className="space-y-2 text-gray-400 text-sm">
                 <li><a href="/terms" className="hover:text-white transition-colors">Terms of Service</a></li>
+                <li><a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a></li>
                 <li><a href="/contact" className="hover:text-white transition-colors">Contact Us</a></li>
               </ul>
             </div>

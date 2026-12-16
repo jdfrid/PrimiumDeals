@@ -1,6 +1,8 @@
 import { TrendingDown, ShoppingBag } from 'lucide-react';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
+import { trackOutboundDealClick } from '../utils/analytics';
+import AffiliateDisclosure from './AffiliateDisclosure';
 
 function SourceBadge({ source }) {
   if (source === 'banggood') {
@@ -111,18 +113,23 @@ export default function DealPreview({ deal, loading, error, className = '', foot
   );
 }
 
-export function DealPreviewTrackCta({ dealId, className = '' }) {
-  if (dealId == null) return null;
-  const href = getTrackClickUrl(dealId);
+export function DealPreviewTrackCta({ deal, dealId, className = '' }) {
+  const id = deal?.id ?? dealId;
+  if (id == null) return null;
+  const href = getTrackClickUrl(id);
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 font-semibold shadow-md hover:from-orange-600 hover:to-red-600 transition-all ${className}`}
-    >
-      <ShoppingBag size={18} />
-      Continue to seller
-    </a>
+    <div className="space-y-2">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer sponsored"
+        onClick={() => trackOutboundDealClick(deal || { id })}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 font-semibold shadow-md hover:from-orange-600 hover:to-red-600 transition-all ${className}`}
+      >
+        <ShoppingBag size={18} />
+        Continue to seller
+      </a>
+      <AffiliateDisclosure />
+    </div>
   );
 }

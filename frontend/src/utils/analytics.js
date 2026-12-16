@@ -124,6 +124,32 @@ export function trackConversion(conversionType, data = {}) {
 /**
  * Track deal click (click_out conversion)
  */
+function gtagEvent(name, params) {
+  if (typeof window.gtag !== 'function') return;
+  window.gtag('event', name, {
+    ...params,
+    transport_type: 'beacon'
+  });
+}
+
+/** Outbound handoff to the seller. Mark click_out as a GA4 key event. */
+export function trackOutboundDealClick(deal = {}) {
+  const price = Number(deal.current_price);
+  gtagEvent('click_out', {
+    deal_id: deal.id != null ? String(deal.id) : undefined,
+    item_id: deal.id != null ? String(deal.id) : undefined,
+    item_brand: deal.category_name || deal.source || 'ebay',
+    price: Number.isFinite(price) ? price : undefined,
+    value: Number.isFinite(price) ? price : undefined,
+    currency: deal.currency || 'USD'
+  });
+}
+
+/** Newsletter signup. Mark sign_up as a GA4 key event. */
+export function trackSignUp(method = 'newsletter') {
+  gtagEvent('sign_up', { method });
+}
+
 export function trackDealClick(deal) {
   trackConversion('click_out', {
     item_id: deal.id?.toString(),
