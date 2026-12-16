@@ -179,7 +179,9 @@ function curateExistingCatalog() {
       `✅ Curation: deactivated ${curated.deactivated}${reasons ? ` (${reasons})` : ''}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
     );
     const overCap = Number(curated.byReason?.discount || 0);
+    const junkCount = Number(curated.byReason?.junk || 0);
     if (overCap) console.log(`✅ Discount cap: deactivated ${overCap} active deals above ${GLOBAL_MAX_DISCOUNT}%`);
+    console.log(`✅ Junk filter: deactivated ${junkCount} deals, including any title or AliExpress shop name with "style"`);
   } catch (e) {
     console.warn('curateExistingCatalog:', e.message || e);
   }
