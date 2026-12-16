@@ -77,6 +77,23 @@ function parseMoney(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+export let loggedAliExpressFields = false;
+
+/** True only when a response field itself says the shop is official or brand-authorized. */
+export function aliExpressOfficialFlag(product) {
+  if (!product || typeof product !== 'object') return false;
+  if (!loggedAliExpressFields) {
+    loggedAliExpressFields = true;
+    console.log(`🌏 AliExpress product.query fields: ${Object.keys(product).sort().join(', ')}`);
+  }
+  for (const [key, value] of Object.entries(product)) {
+    if (!/official|authorized|authorised|flagship|brand_?store/i.test(key)) continue;
+    if (value === true || value === 1 || value === '1' || value === 'true' || value === 'Y' || value === 'yes') return true;
+    if (typeof value === 'string' && /\b(official|authorized|authorised|flagship)\b/i.test(value)) return true;
+  }
+  return false;
+}
+
 export function mapAffiliateProduct(product, { minDiscount = 0, trackingId = 'default' } = {}) {
   const current = parseMoney(product.target_sale_price) ?? parseMoney(product.sale_price);
   const original = parseMoney(product.target_original_price) ?? parseMoney(product.original_price);
@@ -113,7 +130,7 @@ export function mapAffiliateProduct(product, { minDiscount = 0, trackingId = 'de
     categoryId: String(product.second_level_category_id || product.first_level_category_id || ''),
     categoryName: product.second_level_category_name || product.first_level_category_name || '',
     sellerName: product.shop_name || product.store_name || product.shop_title || '',
-    official: product.official === true || product.is_official === true || product.official_store === true || product.shop_type === 'official',
+    official: aliExpressOfficialFlag(product),
     trackingId
   };
 }

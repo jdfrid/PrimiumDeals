@@ -26,6 +26,9 @@ export const DEFAULT_LUXURY_BRANDS = [
 /** Brands added after the first allow-list seed. Startup appends any that are missing. */
 export const OWNER_ALLOWLIST_ADDITIONS = ['Invicta', 'Michael Kors', 'Coach', 'Ray-Ban', 'Fossil'];
 
+/** Reject a real discount above this. Per-rule caps cannot go higher. */
+export const GLOBAL_MAX_DISCOUNT = 70;
+
 const TITLE_JUNK = [
   /\breplica\b/i,
   /\breplika\b/i,
@@ -38,7 +41,8 @@ const TITLE_JUNK = [
   /\bsuper\s*clone\b/i,
   /\b1\s*:\s*1\b/,
   /\bunbranded\b/i,
-  /\bstyle\b/i,
+  /\bstyle of\b/i,
+  /\bin the style\b/i,
   /\bAAA\+?\b/,
   /\bmirror\b/i,
   /\bcopy\b/i,
@@ -150,14 +154,48 @@ export function isNewRetailCondition(condition) {
   return /^((brand )?new)\b/.test(text) && /\b(with box and papers|with box papers|with packaging)\b/.test(text);
 }
 
-/** More than 80% below the published original price. */
+/** More than the global cap below the published original price. */
 export function isSteepDiscount({ discountPercent, originalPrice, currentPrice }) {
   const discount = Number(discountPercent);
-  if (Number.isFinite(discount) && discount > 80) return true;
+  if (Number.isFinite(discount) && discount > GLOBAL_MAX_DISCOUNT) return true;
   const original = Number(originalPrice);
   const current = Number(currentPrice);
   if (Number.isFinite(original) && original > 0 && Number.isFinite(current) && current >= 0) {
-    return (original - current) / original > 0.8;
+    return (original - current) / original > GLOBAL_MAX_DISCOUNT / 100;
+  }
+  return false;
+}
+
+/** "Rolex style" and "style of", not a genuine "casual style" phrase. */
+export function hasCounterfeitStyle(title, brands) {
+  const text = String(title || '');
+  if (/\bstyle of\b/i.test(text) || /\bin the style\b/i.test(text)) return true;
+  const folded = fold(text);
+  for (const brand of brands || []) {
+    const token = fold(brand).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[-\\s]?');
+    if (token.length < 2) continue;
+    if (new RegExp(`(?:^|[^a-z0-9])${token}[-\\s]+style(?:[^a-z0-9]|$)`, 'i').test(folded)) return true;
+  }
+  return false;
+}
+
+const SHOP_FILLER = new Set(['official', 'store', 'shop', 'flagship', 'authorized', 'authorised', 'outlet', 'brand', 'mall', 'the']);
+
+/** The shop name is the brand, or the brand plus words like Official Store. A reseller name does not pass. */
+export function shopNameIsBrandStore(shopName, brands) {
+  const shop = fold(shopName).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!shop) return false;
+  for (const brand of brands || []) {
+    const token = fold(brand).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (token.length < 3) continue;
+    if (shop === token) return true;
+    const pattern = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    if (!new RegExp(`(?:^|\\s)${pattern}(?:\\s|$)`, 'i').test(shop)) continue;
+    const rest = shop
+      .replace(new RegExp(pattern, 'ig'), ' ')
+      .split(/\s+/)
+      .filter((word) => word && !SHOP_FILLER.has(word));
+    if (rest.length === 0) return true;
   }
   return false;
 }
@@ -173,7 +211,7 @@ export function isReputableEbaySeller(seller = {}) {
 export function listingRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
   if (!isNewRetailCondition(condition)) return 'condition';
   const name = String(title || '');
-  if (/for parts|not working|parts only|for repair/i.test(String(condition || '')) || TITLE_JUNK.some((pattern) => pattern.test(name))) {
+  if (/for parts|not working|parts only|for repair/i.test(String(condition || '')) || TITLE_JUNK.some((pattern) => pattern.test(name)) || hasCounterfeitStyle(name, brands)) {
     return 'junk';
   }
   if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
@@ -190,17 +228,17 @@ export function ebayRejectionReason(input) {
 
 function isOfficialAliExpress({ shopName, official, brands }) {
   if (official === true || official === 1 || official === 'true' || official === '1') return true;
-  return !!(shopName && brands && brands.length > 0 && titleMatchesBrand(shopName, brands));
+  return shopNameIsBrandStore(shopName, brands);
 }
 
 /**
  * AliExpress: brand must be in the title, and the shop must be that brand or marked official.
- * Counterfeit wording and discounts over 80% still fail. Zero matches is acceptable.
+ * Counterfeit wording and discounts over the global cap still fail. Zero matches is acceptable.
  */
 export function aliexpressRejectionReason({ title, condition, brands, shopName, official, discountPercent, originalPrice, currentPrice }) {
   if (!isNewRetailCondition(condition || 'New')) return 'condition';
   const name = `${title || ''} ${shopName || ''}`;
-  if (TITLE_JUNK.some((pattern) => pattern.test(name))) return 'junk';
+  if (TITLE_JUNK.some((pattern) => pattern.test(name)) || hasCounterfeitStyle(title, brands)) return 'junk';
   if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
   if (!brands || brands.length === 0 || !titleMatchesBrand(title, brands)) return 'brand';
   if (!isOfficialAliExpress({ shopName, official, brands })) return 'seller';

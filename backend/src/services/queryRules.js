@@ -1,9 +1,11 @@
-import { DEFAULT_LUXURY_BRANDS } from './dealCuration.js';
+import { DEFAULT_LUXURY_BRANDS, GLOBAL_MAX_DISCOUNT } from './dealCuration.js';
 
-export const GLOBAL_MAX_DISCOUNT = 80;
+export { GLOBAL_MAX_DISCOUNT };
 export const BROAD_RULE_NAME = 'Luxury deals (broad)';
 export const RULES_IMPORT_VERSION = '2026-12-16-v1';
 export const RULES_IMPORT_SETTING = 'query_rules_import_version';
+export const BROAD_RULE_SETTING = 'broad_rule_deactivated_once';
+export const SUNGLASSES_PER_BRAND_CAP = 12;
 export const STALE_DEAL_SQL =
   "UPDATE deals SET is_active = 0 WHERE updated_at < datetime('now', '-7 days') AND is_active = 1";
 
@@ -100,7 +102,14 @@ export function withOfficialStoreVariants(keywords) {
   return out;
 }
 
-export function officialStoreQueries(brands) {
+export function isLegacyOfficialStoreList(keywords) {
+  const list = splitCommaList(keywords);
+  if (!list.length) return false;
+  const official = list.filter((query) => /official store/i.test(query)).length;
+  return official * 2 >= list.length;
+}
+
+export function plainBrandQueries(brands) {
   const ordered = [];
   const seen = new Set();
   const push = (brand) => {
@@ -117,15 +126,18 @@ export function officialStoreQueries(brands) {
   for (const brand of brands || []) push(brand);
   const queries = [];
   for (const name of ordered) {
-    queries.push(`${name} official store`);
-    for (const kind of PRODUCT_KINDS) queries.push(`${name} official store ${kind}`);
+    for (const kind of PRODUCT_KINDS) queries.push(`${name} ${kind}`);
   }
   return queries;
 }
 
-export function aliExpressQueriesForRule(rule = {}, cursor = 0) {
+export function aliExpressQueriesForRule(rule = {}, cursor = 0, brands = []) {
   const explicit = splitCommaList(rule.aliexpress_keywords);
-  const list = explicit.length > 0 ? explicit : withOfficialStoreVariants(splitCommaList(rule.keywords));
+  const list = isLegacyOfficialStoreList(rule.aliexpress_keywords)
+    ? plainBrandQueries(brands)
+    : explicit.length > 0
+      ? explicit
+      : splitCommaList(rule.keywords);
   const start = list.length ? ((Number(cursor) || 0) % list.length + list.length) % list.length : 0;
   if (list.length <= ALIEXPRESS_ROTATE_AFTER) {
     return { queries: list, nextCursor: start, rotated: false };
@@ -170,7 +182,7 @@ function ruleRow(partial, brands) {
  */
 export function targetedRuleDefinitions(brands = DEFAULT_LUXURY_BRANDS) {
   const list = brands && brands.length ? brands : DEFAULT_LUXURY_BRANDS;
-  const official = officialStoreQueries(list).join(', ');
+  const plain = plainBrandQueries(list).join(', ');
   return [
     ruleRow({
       name: 'Watches - Swiss luxury',
@@ -269,8 +281,8 @@ export function targetedRuleDefinitions(brands = DEFAULT_LUXURY_BRANDS) {
     }, list),
     ruleRow({
       name: 'AliExpress official stores',
-      keywords: 'official brand stores',
-      aliexpress_keywords: official,
+      keywords: 'brand watches bags sunglasses wallets',
+      aliexpress_keywords: plain,
       sources: 'aliexpress',
       min_price: 20,
       max_price: 5000,
@@ -299,36 +311,41 @@ const RULE_WRITE_COLUMNS = [
 
 export function seedTargetedQueryRules(db, brands = DEFAULT_LUXURY_BRANDS) {
   const definitions = targetedRuleDefinitions(brands);
-  const deactivated = db.run(
-    'UPDATE query_rules SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE name = ? AND is_active = 1',
-    BROAD_RULE_NAME
-  );
+  let deactivatedBroad = 0;
+  const marked = db.get('SELECT value FROM settings WHERE key = ?', BROAD_RULE_SETTING);
+  if (String(marked?.value || '') !== '1') {
+    const deactivated = db.run(
+      'UPDATE query_rules SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE name = ? AND is_active = 1',
+      BROAD_RULE_NAME
+    );
+    deactivatedBroad = Number(deactivated?.changes || 0);
+    db.run(
+      'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP',
+      BROAD_RULE_SETTING,
+      '1'
+    );
+  }
   let inserted = 0;
-  let updated = 0;
+  let skipped = 0;
   for (const rule of definitions) {
     const existing = db.get('SELECT id FROM query_rules WHERE name = ? ORDER BY id LIMIT 1', rule.name);
-    const values = RULE_WRITE_COLUMNS.map((column) => rule[column] ?? null);
     if (existing?.id) {
-      const setClause = RULE_WRITE_COLUMNS.map((column) => `${column} = ?`).join(', ');
-      db.run(
-        `UPDATE query_rules SET ${setClause}, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-        ...values,
-        existing.id
-      );
-      updated++;
-    } else {
-      db.run(
-        `INSERT INTO query_rules (name, ${RULE_WRITE_COLUMNS.join(', ')}, is_active) VALUES (${['?'].concat(RULE_WRITE_COLUMNS.map(() => '?')).join(', ')}, 1)`,
-        rule.name,
-        ...values
-      );
-      inserted++;
+      skipped++;
+      continue;
     }
+    const values = RULE_WRITE_COLUMNS.map((column) => rule[column] ?? null);
+    db.run(
+      `INSERT INTO query_rules (name, ${RULE_WRITE_COLUMNS.join(', ')}, is_active) VALUES (${['?'].concat(RULE_WRITE_COLUMNS.map(() => '?')).join(', ')}, 1)`,
+      rule.name,
+      ...values
+    );
+    inserted++;
   }
   return {
-    deactivatedBroad: Number(deactivated?.changes || 0),
+    deactivatedBroad,
     inserted,
-    updated,
+    skipped,
+    updated: 0,
     names: definitions.map((rule) => rule.name)
   };
 }

@@ -6,6 +6,13 @@ import { upgradeEbayImageUrl } from './dealCuration.js';
 
 const EBAY_SORTS = new Set(['newlyListed', 'endingSoonest', 'price', 'distance']);
 
+/** Page 2 is needed when the API itself returned a full page, not after our discount filter. */
+export function shouldFetchNextEbayPage(rawCount, limit) {
+  const raw = Number(rawCount) || 0;
+  const size = Number(limit) || 0;
+  return size > 0 && raw >= size;
+}
+
 /** New (1000) and New other (1500). Pre-owned and used condition ids are never included. */
 export function buildEbaySearchParams({ minPrice = 0, maxPrice = 10000, sort = '' } = {}) {
   const filters = ['conditionIds:{1000|1500}', 'buyingOptions:{FIXED_PRICE}'];
@@ -216,8 +223,11 @@ class EbayService {
     const seen = new Set();
     for (let page = 0; page < 2; page++) {
       let batch = [];
+      let rawCount = 0;
       try {
-        batch = await this.searchItemsOnce({ ...params, limit, offset: page * limit });
+        const pageResult = await this.searchItemsOnce({ ...params, limit, offset: page * limit });
+        batch = pageResult.items || [];
+        rawCount = pageResult.rawCount;
       } catch (error) {
         if (page === 0) throw error;
         console.warn(`⚠️ eBay page ${page + 1} skipped:`, error.message);
@@ -229,7 +239,7 @@ class EbayService {
         if (key) seen.add(key);
         merged.push(item);
       }
-      if (batch.length < limit) break;
+      if (!shouldFetchNextEbayPage(rawCount, limit)) break;
       if (page === 0) await new Promise((resolve) => setTimeout(resolve, 200));
     }
     return merged;
@@ -316,7 +326,8 @@ class EbayService {
       throw new Error('Invalid response from eBay API');
     }
 
-    return this.parseBrowseResults(data, minDiscount);
+    const rawCount = Array.isArray(data.itemSummaries) ? data.itemSummaries.length : 0;
+    return { items: this.parseBrowseResults(data, minDiscount), rawCount };
   }
 
   parseBrowseResults(data, minDiscount) {
