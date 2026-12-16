@@ -9,8 +9,14 @@ const DEFAULT_FORM = {
   min_price: 100,
   max_price: 5000,
   min_discount: 15,
+  max_discount: '',
   schedule_cron: '0 0 * * *',
-  is_active: 1
+  is_active: 1,
+  sources: 'both',
+  aliexpress_keywords: '',
+  aliexpress_category_ids: '',
+  ebay_sort: '',
+  aliexpress_sort: ''
 };
 
 const SCHEDULE_LABELS = {
@@ -34,8 +40,14 @@ function ruleToForm(rule) {
     min_price: rule.min_price != null ? Number(rule.min_price) : DEFAULT_FORM.min_price,
     max_price: rule.max_price != null ? Number(rule.max_price) : DEFAULT_FORM.max_price,
     min_discount: rule.min_discount != null ? Number(rule.min_discount) : DEFAULT_FORM.min_discount,
+    max_discount: rule.max_discount != null && rule.max_discount !== '' ? Number(rule.max_discount) : '',
     schedule_cron: rule.schedule_cron || DEFAULT_FORM.schedule_cron,
-    is_active: rule.is_active ? 1 : 0
+    is_active: rule.is_active ? 1 : 0,
+    sources: rule.sources || 'both',
+    aliexpress_keywords: rule.aliexpress_keywords ?? '',
+    aliexpress_category_ids: rule.aliexpress_category_ids ?? '',
+    ebay_sort: rule.ebay_sort || '',
+    aliexpress_sort: rule.aliexpress_sort || ''
   };
 }
 
@@ -60,7 +72,13 @@ function RuleModal({ rule, onClose, onSave }) {
         min_price: Number(form.min_price) || 0,
         max_price: Number(form.max_price) || 10000,
         min_discount: Number(form.min_discount) || 10,
-        is_active: form.is_active ? 1 : 0
+        max_discount: form.max_discount === '' || form.max_discount == null ? null : Number(form.max_discount),
+        is_active: form.is_active ? 1 : 0,
+        sources: form.sources || 'both',
+        aliexpress_keywords: form.aliexpress_keywords || '',
+        aliexpress_category_ids: form.aliexpress_category_ids || '',
+        ebay_sort: form.ebay_sort || '',
+        aliexpress_sort: form.aliexpress_sort || ''
       };
       if (rule?.id) await api.updateRule(rule.id, payload);
       else await api.createRule(payload);
@@ -79,7 +97,7 @@ function RuleModal({ rule, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="glass rounded-2xl p-6 w-full max-w-lg my-8 text-midnight-100">
+      <div className="glass rounded-2xl p-6 w-full max-w-2xl my-8 text-midnight-100">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-bold text-white">{rule?.id ? 'Edit Rule' : 'New Rule'}</h2>
           <button type="button" onClick={onClose} className="p-2 hover:bg-midnight-700 rounded-lg text-midnight-300">
@@ -101,12 +119,21 @@ function RuleModal({ rule, onClose, onSave }) {
               className="input-dark w-full resize-none"
               placeholder="luxury watch, designer bag, jewelry, rolex, gucci"
             />
-            <p className="text-xs text-midnight-400 mt-2">Comma-separated. Each keyword is searched on eBay separately.</p>
+            <p className="text-xs text-midnight-400 mt-2">Comma-separated. Each keyword is searched separately.</p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-midnight-300 mb-2">Sources</label>
+            <select value={form.sources || 'both'} onChange={(e) => setForm({ ...form, sources: e.target.value })} className="input-dark w-full">
+              <option value="both">eBay and AliExpress</option>
+              <option value="ebay">eBay only</option>
+              <option value="aliexpress">AliExpress only</option>
+            </select>
           </div>
 
           <div className="bg-midnight-800/50 rounded-lg p-4">
             <label className="block text-sm font-medium text-midnight-300 mb-3">Price &amp; Discount</label>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
                 <label className="block text-xs text-midnight-400 mb-1">Min Price ($)</label>
                 <input type="number" value={form.min_price} onChange={(e) => setNum('min_price', e.target.value)} className="input-dark w-full" min="0" />
@@ -117,9 +144,14 @@ function RuleModal({ rule, onClose, onSave }) {
               </div>
               <div>
                 <label className="block text-xs text-midnight-400 mb-1">Min Discount (%)</label>
-                <input type="number" value={form.min_discount} onChange={(e) => setNum('min_discount', e.target.value)} className="input-dark w-full" min="0" max="90" />
+                <input type="number" value={form.min_discount} onChange={(e) => setNum('min_discount', e.target.value)} className="input-dark w-full" min="0" max="80" />
+              </div>
+              <div>
+                <label className="block text-xs text-midnight-400 mb-1">Max Discount (%)</label>
+                <input type="number" value={form.max_discount} onChange={(e) => setNum('max_discount', e.target.value)} className="input-dark w-full" min="0" max="80" placeholder="80" />
               </div>
             </div>
+            <p className="text-xs text-midnight-400 mt-2">Max discount cannot go above the global 80% cap. Leave it empty to use only that cap.</p>
           </div>
 
           <div>
@@ -131,16 +163,67 @@ function RuleModal({ rule, onClose, onSave }) {
               className="input-dark w-full"
               placeholder="31387, 169291, 281, 79720"
             />
-            <p className="text-xs text-midnight-400 mt-1">Multiple IDs OK — searched one at a time.</p>
+            <p className="text-xs text-midnight-400 mt-1">Multiple IDs OK — searched one at a time. Two pages each.</p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-midnight-300 mb-2">eBay sort</label>
+            <select value={form.ebay_sort || ''} onChange={(e) => setForm({ ...form, ebay_sort: e.target.value })} className="input-dark w-full">
+              <option value="">Best match</option>
+              <option value="newlyListed">Newly listed</option>
+              <option value="price">Price</option>
+              <option value="endingSoonest">Ending soonest</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-midnight-300 mb-2">AliExpress keywords (optional)</label>
+            <textarea
+              value={form.aliexpress_keywords || ''}
+              onChange={(e) => setForm({ ...form, aliexpress_keywords: e.target.value })}
+              rows={2}
+              className="input-dark w-full resize-none"
+              placeholder="Leave empty to use the rule keywords plus official store"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-midnight-300 mb-2">AliExpress category IDs (optional)</label>
+            <input
+              type="text"
+              value={form.aliexpress_category_ids || ''}
+              onChange={(e) => setForm({ ...form, aliexpress_category_ids: e.target.value })}
+              className="input-dark w-full"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-midnight-300 mb-2">AliExpress sort</label>
+            <select value={form.aliexpress_sort || ''} onChange={(e) => setForm({ ...form, aliexpress_sort: e.target.value })} className="input-dark w-full">
+              <option value="">Default</option>
+              <option value="LAST_VOLUME_DESC">Highest volume</option>
+              <option value="SALE_PRICE_ASC">Price low to high</option>
+              <option value="SALE_PRICE_DESC">Price high to low</option>
+            </select>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-midnight-300 mb-2">Schedule</label>
             <select value={form.schedule_cron} onChange={(e) => setForm({ ...form, schedule_cron: e.target.value })} className="input-dark w-full">
+              {!['0 * * * *', '0 */6 * * *', '0 */12 * * *', '0 0 * * *', '0 1 * * *', '0 3 * * *', '0 5 * * *', '0 7 * * *', '0 9 * * *', '0 11 * * *', '0 13 * * *'].includes(form.schedule_cron) ? (
+                <option value={form.schedule_cron}>{form.schedule_cron}</option>
+              ) : null}
               <option value="0 * * * *">Every hour</option>
               <option value="0 */6 * * *">Every 6 hours</option>
               <option value="0 */12 * * *">Every 12 hours</option>
-              <option value="0 0 * * *">Daily (midnight)</option>
+              <option value="0 0 * * *">Daily midnight UTC</option>
+              <option value="0 1 * * *">Daily 01:00 UTC</option>
+              <option value="0 3 * * *">Daily 03:00 UTC</option>
+              <option value="0 5 * * *">Daily 05:00 UTC</option>
+              <option value="0 7 * * *">Daily 07:00 UTC</option>
+              <option value="0 9 * * *">Daily 09:00 UTC</option>
+              <option value="0 11 * * *">Daily 11:00 UTC</option>
+              <option value="0 13 * * *">Daily 13:00 UTC</option>
             </select>
           </div>
 
@@ -320,6 +403,8 @@ export default function RulesManager() {
                     value={`$${rule.min_price ?? 0} – $${rule.max_price ?? 10000}`}
                   />
                   <RuleDetail label="Min discount" value={`${rule.min_discount ?? 10}%+`} />
+                  <RuleDetail label="Max discount" value={rule.max_discount != null && rule.max_discount !== '' ? `${rule.max_discount}%` : '80% cap'} />
+                  <RuleDetail label="Sources" value={rule.sources || 'both'} />
                   <RuleDetail label="Schedule" value={scheduleLabel(rule.schedule_cron)} mono />
                   {rule.ebay_category_ids?.trim() ? (
                     <RuleDetail label="eBay categories" value={rule.ebay_category_ids} mono />

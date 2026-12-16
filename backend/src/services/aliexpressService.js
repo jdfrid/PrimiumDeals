@@ -186,19 +186,46 @@ class AliExpressService {
     return data;
   }
 
-  async searchProducts({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, limit = 20 } = {}) {
+  async searchProducts({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', pages = 2 } = {}) {
     if (!this.isConfigured()) return [];
-    const pageSize = Math.min(50, Math.max(1, Number(limit) || 20));
+    const pageCount = Math.min(2, Math.max(1, Number(pages) || 2));
+    const mapped = [];
+    const seen = new Set();
+    for (let page = 1; page <= pageCount; page++) {
+      let batch = [];
+      try {
+        batch = await this.searchProductsPage({ keywords, minPrice, maxPrice, minDiscount, categoryIds, sort, page });
+      } catch (error) {
+        if (page === 1) throw error;
+        console.warn(`⚠️ AliExpress page ${page} skipped:`, error.message);
+        break;
+      }
+      for (const item of batch) {
+        if (seen.has(item.sourceItemId)) continue;
+        seen.add(item.sourceItemId);
+        mapped.push(item);
+      }
+      if (batch.length < 50) break;
+      if (page < pageCount) await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return mapped;
+  }
+
+  async searchProductsPage({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', page = 1 } = {}) {
+    const allowedSort = new Set(['LAST_VOLUME_DESC', 'LAST_VOLUME_ASC', 'SALE_PRICE_ASC', 'SALE_PRICE_DESC']);
     const business = {
       keywords,
-      page_no: 1,
-      page_size: pageSize,
+      page_no: page,
+      page_size: 50,
       target_currency: 'USD',
       target_language: 'EN',
       ship_to_country: 'US',
       tracking_id: this.trackingId,
       platform_product_type: 'ALL'
     };
+    const categories = String(categoryIds || '').trim();
+    if (categories) business.category_ids = categories;
+    if (allowedSort.has(String(sort || '').trim())) business.sort = String(sort).trim();
     Object.assign(business, aliExpressSalePriceParams(minPrice, maxPrice));
 
     const data = await this.call('aliexpress.affiliate.product.query', business);

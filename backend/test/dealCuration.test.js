@@ -35,8 +35,15 @@ test('keeps a complete luxury listing and rejects parts, replicas, and off-list 
   );
   assert.equal(isNewRetailCondition('New with tags'), true);
   assert.equal(isNewRetailCondition('New in box'), true);
+  assert.equal(isNewRetailCondition('New with box and papers'), true);
+  assert.equal(isNewRetailCondition('New with packaging'), true);
+  assert.equal(isNewRetailCondition('Brand New with box & papers'), true);
   assert.equal(isNewRetailCondition('New without tags'), false);
+  assert.equal(isNewRetailCondition('New with defects'), false);
+  assert.equal(isNewRetailCondition('Open box'), false);
+  assert.equal(isNewRetailCondition('Like New'), false);
   assert.equal(isNewRetailCondition('Certified - Refurbished'), false);
+  assert.equal(isNewRetailCondition('Pre-owned with box and papers'), false);
   assert.equal(
     listingRejectionReason({
       title: 'Casio G-Shock',

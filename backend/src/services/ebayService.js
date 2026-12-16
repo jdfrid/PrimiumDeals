@@ -4,6 +4,21 @@
 import { resolveMarketplacePrice } from './dealPricing.js';
 import { upgradeEbayImageUrl } from './dealCuration.js';
 
+const EBAY_SORTS = new Set(['newlyListed', 'endingSoonest', 'price', 'distance']);
+
+/** New (1000) and New other (1500). Pre-owned and used condition ids are never included. */
+export function buildEbaySearchParams({ minPrice = 0, maxPrice = 10000, sort = '' } = {}) {
+  const filters = ['conditionIds:{1000|1500}', 'buyingOptions:{FIXED_PRICE}'];
+  const low = Number(minPrice) || 0;
+  const high = Number(maxPrice) || 0;
+  if (low > 0 || (high > 0 && high < 10000)) {
+    filters.push(`price:[${low}..${high || 10000}]`);
+    filters.push('priceCurrency:USD');
+  }
+  const sortValue = EBAY_SORTS.has(String(sort || '').trim()) ? String(sort).trim() : '';
+  return { filter: filters.join(','), sort: sortValue };
+}
+
 const BROWSE_API_BASE = 'https://api.ebay.com/buy/browse/v1/item_summary/search';
 const OAUTH_URL = 'https://api.ebay.com/identity/v1/oauth2/token';
 
@@ -94,9 +109,9 @@ class EbayService {
 
   // Generate cache key from search parameters
   getCacheKey(params) {
-    const { keywords = '', categoryIds = [], minPrice = 0, maxPrice = 10000, minDiscount = 30, limit = 100 } = params;
+    const { keywords = '', categoryIds = [], minPrice = 0, maxPrice = 10000, minDiscount = 30, limit = 100, sort = '' } = params;
     const catKey = Array.isArray(categoryIds) ? categoryIds.join('-') : categoryIds;
-    return `browse|${keywords}|${catKey}|${minPrice}|${maxPrice}|${minDiscount}|${limit}`;
+    return `browse|${keywords}|${catKey}|${minPrice}|${maxPrice}|${minDiscount}|${limit}|${sort || ''}`;
   }
 
   // Check if cached result is still valid
@@ -169,7 +184,7 @@ class EbayService {
       const errors = [];
       for (const catId of catArray) {
         try {
-          const batch = await this.searchItemsOnce({ ...params, categoryIds: [catId] });
+          const batch = await this.searchItemsPaged({ ...params, categoryIds: [catId] });
           for (const item of batch) {
             const key = item.ebayItemId || '';
             if (key && !seen.has(key)) {
@@ -186,7 +201,7 @@ class EbayService {
         throw new Error(errors.slice(0, 2).join('; '));
       }
     } else {
-      results = await this.searchItemsOnce(params);
+      results = await this.searchItemsPaged(params);
     }
 
     this.setCachedResult(cacheKey, results);
@@ -194,9 +209,35 @@ class EbayService {
     return results;
   }
 
+  /** Up to two Browse pages per keyword and category. */
+  async searchItemsPaged(params) {
+    const limit = Math.min(Number(params.limit) || 100, 100);
+    const merged = [];
+    const seen = new Set();
+    for (let page = 0; page < 2; page++) {
+      let batch = [];
+      try {
+        batch = await this.searchItemsOnce({ ...params, limit, offset: page * limit });
+      } catch (error) {
+        if (page === 0) throw error;
+        console.warn(`⚠️ eBay page ${page + 1} skipped:`, error.message);
+        break;
+      }
+      for (const item of batch) {
+        const key = item.ebayItemId || '';
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        merged.push(item);
+      }
+      if (batch.length < limit) break;
+      if (page === 0) await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return merged;
+  }
+
   /** Single Browse API call — at most one category_id. */
   async searchItemsOnce(params) {
-    const { keywords = '', categoryIds = [], minPrice = 0, maxPrice = 10000, minDiscount = 30, limit = 100 } = params;
+    const { keywords = '', categoryIds = [], minPrice = 0, maxPrice = 10000, minDiscount = 30, limit = 100, offset = 0, sort = '' } = params;
 
     const catArray = Array.isArray(categoryIds)
       ? categoryIds.map(String).filter(Boolean).slice(0, 1)
@@ -222,21 +263,17 @@ class EbayService {
 
     const searchParams = new URLSearchParams();
     searchParams.set('q', keywords || 'luxury watch');
-    searchParams.set('limit', Math.min(limit, 200).toString());
+    searchParams.set('limit', Math.min(limit, 100).toString());
+    if (Number(offset) > 0) searchParams.set('offset', String(offset));
 
     if (catArray.length > 0) {
       searchParams.set('category_ids', catArray[0]);
       console.log(`📂 Filtering by category: ${catArray[0]}`);
     }
 
-    const filters = [];
-    if (minPrice > 0 || maxPrice < 10000) {
-      filters.push(`price:[${minPrice}..${maxPrice}]`);
-      filters.push('priceCurrency:USD');
-    }
-    if (filters.length > 0) {
-      searchParams.set('filter', filters.join(','));
-    }
+    const browse = buildEbaySearchParams({ minPrice, maxPrice, sort });
+    searchParams.set('filter', browse.filter);
+    if (browse.sort) searchParams.set('sort', browse.sort);
 
     const url = `${BROWSE_API_BASE}?${searchParams.toString()}`;
     console.log(`🌐 Browse API URL: ${url.substring(0, 200)}...`);
