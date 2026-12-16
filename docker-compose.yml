@@ -9,14 +9,14 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - JWT_SECRET=${JWT_SECRET:-change-this-secret-key}
+      - JWT_SECRET=${JWT_SECRET}
       - EBAY_APP_ID=${EBAY_APP_ID}
       - EBAY_DEV_ID=${EBAY_DEV_ID}
       - EBAY_CERT_ID=${EBAY_CERT_ID}
       - EBAY_CAMPAIGN_ID=${EBAY_CAMPAIGN_ID}
       - EBAY_TOKEN=${EBAY_TOKEN}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
     volumes:
       - deals-data:/app/backend/data
 volumes:

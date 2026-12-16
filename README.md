@@ -40,9 +40,7 @@ npm run dev
 - **פאנל ניהול:** http://localhost:5173/admin
 - **API:** http://localhost:3001/api
 
-### פרטי התחברות ברירת מחדל
-- **Email:** admin@example.com
-- **Password:** admin123
+אין חשבון אדמין מובנה. המשתמש הראשון נוצר רק אם אין אף אדמין, ורק מתוך `ADMIN_EMAIL` ו-`ADMIN_PASSWORD` (לפחות 8 תווים). אחרי שיש אדמין, הסיסמה לא מתאפסת בהפעלה.
 
 ---
 
@@ -79,19 +77,39 @@ cd ../backend && npm start
 
 ```env
 PORT=3001
-JWT_SECRET=your-secret-key
+JWT_SECRET=replace-with-a-long-random-string
 
-# eBay API
-EBAY_APP_ID=davidde-PrimiumD-PRD-26e774d48-9c51a1cc
-EBAY_DEV_ID=062ae1a6-8695-4af1-9b66-9df03d5a1f
-EBAY_CERT_ID=davidade-PrimiumD-PRD-26e774d48-9c51a1cc
-EBAY_CAMPAIGN_ID=5339122678
-EBAY_TOKEN=your-token
+# eBay API — set these in the host environment, never commit real keys
+EBAY_APP_ID=
+EBAY_DEV_ID=
+EBAY_CERT_ID=
+# EBAY_CLIENT_SECRET is accepted as an alias of EBAY_CERT_ID
+EBAY_CAMPAIGN_ID=
+EBAY_TOKEN=
 
-# Admin
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=admin123
+# First admin only (used when the database has no admin user)
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 ```
+
+### Render
+
+Set these on the web service (see `render.yaml`). Values marked required must be present or admin login / eBay import will not work:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET` | yes | Signs admin session tokens |
+| `ADMIN_EMAIL` | yes, until an admin exists | Email of the first admin |
+| `ADMIN_PASSWORD` | yes, until an admin exists | Password of the first admin (min 8 characters). Ignored once any admin exists |
+| `EBAY_APP_ID` | yes, for imports | eBay application Client ID |
+| `EBAY_CERT_ID` or `EBAY_CLIENT_SECRET` | yes, for imports | eBay application Client Secret |
+| `EBAY_CAMPAIGN_ID` | yes, for affiliate links | eBay Partner Network campaign id |
+| `EBAY_DEV_ID` | no | eBay Dev ID, if you use it |
+| `DATA_DIR` | recommended | Persistent disk path so `deals.db` survives redeploys |
+| `TELEGRAM_BOT_TOKEN` | no | Telegram auto-post |
+| `TELEGRAM_CHANNEL_ID` | no | Default Telegram channel |
+
+Rotate any credential that was previously committed to this repository, then update the Render values. This app does not reset an existing admin password on startup.
 
 ---
 

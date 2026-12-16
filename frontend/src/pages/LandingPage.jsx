@@ -3,6 +3,7 @@ import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Tag, Clock, Shield, Truck, Star, TrendingDown, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
 import SiteLogo from '../components/SiteLogo';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 // Popular brands for designer-sale page
 const POPULAR_BRANDS = [
@@ -22,7 +23,7 @@ const POPULAR_BRANDS = [
 const LANDING_PAGES = {
   'designer-sale': {
     title: 'Designer Sale 2024',
-    subtitle: 'Up to 70% Off Luxury Brands',
+    subtitle: 'Verified prices on luxury brands',
     description: 'Discover exclusive deals on authentic designer items. Handbags, watches, jewelry, and accessories from top luxury brands at unbeatable prices.',
     keywords: ['luxury', 'designer', 'sale', 'discount'],
     heroImage: '/images/designer-sale-hero.jpg',
@@ -30,14 +31,14 @@ const LANDING_PAGES = {
     showBrands: true,
     faq: [
       { q: 'Are these products authentic?', a: 'Yes, all products are sourced from verified sellers on eBay with authenticity guarantees.' },
-      { q: 'How much can I save?', a: 'Discounts range from 20% to 70% off retail prices, with new deals added daily.' },
+      { q: 'How much can I save?', a: 'A strikethrough price appears only when the seller published an original price. The markdown varies by listing.' },
       { q: 'Is shipping worldwide?', a: 'Most sellers offer international shipping. Check individual listings for details.' },
       { q: 'How often are deals updated?', a: 'Our system automatically finds and updates deals multiple times per day.' }
     ]
   },
   'luxury-watches-sale': {
     title: 'Luxury Watches Sale',
-    subtitle: 'Premium Timepieces Up to 60% Off',
+    subtitle: 'Recognized luxury watches',
     description: 'Shop luxury watches from renowned brands. Rolex, Omega, TAG Heuer, Cartier, and more at incredible discounts.',
     keywords: ['watches', 'luxury watches', 'timepieces', 'rolex', 'omega'],
     heroImage: '/images/watches-sale-hero.jpg',
@@ -50,7 +51,7 @@ const LANDING_PAGES = {
   },
   'designer-bags-sale': {
     title: 'Designer Bags Sale',
-    subtitle: 'Luxury Handbags Up to 70% Off',
+    subtitle: 'Designer handbags',
     description: 'Find your dream designer handbag at a fraction of the price. Louis Vuitton, Gucci, Prada, Chanel, and more.',
     keywords: ['handbags', 'designer bags', 'luxury bags', 'purses'],
     heroImage: '/images/bags-sale-hero.jpg',
@@ -64,7 +65,8 @@ const LANDING_PAGES = {
 };
 
 function DealCard({ deal }) {
-  const savings = deal.original_price - deal.current_price;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   const handleClick = () => {
     if (typeof window.gtag === 'function') {
@@ -91,20 +93,26 @@ function DealCard({ deal }) {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
-          <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-            -{deal.discount_percent}%
-          </div>
+          {showDiscount && (
+            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+              -{deal.discount_percent}%
+            </div>
+          )}
         </div>
         <div className="p-4 flex flex-col flex-1">
           <h3 className="font-medium text-gray-800 text-sm line-clamp-2 mb-2">{deal.title}</h3>
           <div className="flex items-center justify-between mt-auto">
             <div>
-              <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              {showDiscount && (
+                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              )}
               <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
             </div>
-            <div className="text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-              Save ${savings?.toFixed(0)}
-            </div>
+            {showDiscount && (
+              <div className="text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
+                Save ${savings?.toFixed(0)}
+              </div>
+            )}
           </div>
         </div>
       </Link>
@@ -148,7 +156,7 @@ export default function LandingPage() {
   const loadDeals = async () => {
     setLoading(true);
     try {
-      const params = { limit: 20, sort: 'discount' };
+      const params = { limit: 20, sort: 'featured' };
       
       // Filter by category or search by keywords
       if (config.categories && config.categories.length > 0) {
@@ -218,8 +226,8 @@ export default function LandingPage() {
                 <Tag className="text-orange-600" size={20} />
               </div>
               <div>
-                <div className="font-medium text-gray-800">Up to 70% Off</div>
-                <div className="text-sm text-gray-500">Best prices daily</div>
+                <div className="font-medium text-gray-800">Verified markdowns</div>
+                <div className="text-sm text-gray-500">Only when the seller listed one</div>
               </div>
             </div>
             <div className="flex items-center gap-3">

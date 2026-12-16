@@ -1,6 +1,9 @@
 // eBay Browse API Service (RESTful API - recommended)
 // https://developer.ebay.com/api-docs/buy/browse/overview.html
 
+import { resolveMarketplacePrice } from './dealPricing.js';
+import { upgradeEbayImageUrl } from './dealCuration.js';
+
 const BROWSE_API_BASE = 'https://api.ebay.com/buy/browse/v1/item_summary/search';
 const OAUTH_URL = 'https://api.ebay.com/identity/v1/oauth2/token';
 
@@ -23,8 +26,10 @@ class EbayService {
     this.oauthScope =
       (process.env.EBAY_OAUTH_SCOPE || 'https://api.ebay.com/oauth/api_scope').trim();
     
-    // Clean expired cache entries every 10 minutes
-    setInterval(() => this.cleanExpiredCache(), 10 * 60 * 1000);
+    // Clean expired cache entries every 10 minutes. unref so the timer
+    // does not keep the process alive after the server closes.
+    const cacheTimer = setInterval(() => this.cleanExpiredCache(), 10 * 60 * 1000);
+    if (typeof cacheTimer.unref === 'function') cacheTimer.unref();
   }
 
   /** Both Client ID + Client Secret must be set for Browse API OAuth */
@@ -288,26 +293,15 @@ class EbayService {
         const currentPrice = parseFloat(item.price?.value || 0);
         if (!currentPrice || currentPrice <= 0) continue;
 
-        const originalPriceData = item.marketingPrice?.originalPrice?.value;
-        const discountPercentData = item.marketingPrice?.discountPercentage;
+        const priced = resolveMarketplacePrice({
+          currentPrice,
+          originalPriceValue: item.marketingPrice?.originalPrice?.value,
+          discountPercentage: item.marketingPrice?.discountPercentage,
+          minDiscount: minDisc
+        });
+        if (!priced) continue;
 
-        let originalPrice;
-        let discountPercent;
-
-        if (originalPriceData) {
-          originalPrice = parseFloat(originalPriceData);
-          discountPercent =
-            discountPercentData != null
-              ? Number(discountPercentData)
-              : ((originalPrice - currentPrice) / originalPrice) * 100;
-        } else {
-          // No published strikethrough — assume at least minDisc so rule import can filter consistently
-          discountPercent = Math.max(minDisc, 10);
-          originalPrice = currentPrice / (1 - discountPercent / 100);
-        }
-
-        if (discountPercent >= minDisc) {
-          const imageUrl = item.image?.imageUrl || item.thumbnailImages?.[0]?.imageUrl || '';
+        const imageUrl = upgradeEbayImageUrl(item.image?.imageUrl || item.thumbnailImages?.[0]?.imageUrl || '');
           
           // Get category info from categories array (Browse API structure)
           const category = item.categories?.[0] || {};
@@ -318,16 +312,16 @@ class EbayService {
             ebayItemId: item.itemId || '',
             title: item.title || '',
             imageUrl: imageUrl,
-            originalPrice: originalPrice,
-            currentPrice: currentPrice,
-            discountPercent: Math.round(discountPercent),
+            originalPrice: priced.originalPrice,
+            currentPrice: priced.currentPrice,
+            discountPercent: priced.discountPercent,
+            hasRealDiscount: priced.hasRealDiscount,
             currency: item.price?.currency || 'USD',
             condition: item.condition || 'Unknown',
             ebayUrl: item.itemWebUrl || item.itemAffiliateWebUrl || '',
             categoryId: categoryId,
             categoryName: categoryName
           });
-        }
       }
       console.log(`✅ ${results.length} items passed discount filter`);
     } catch (error) { 

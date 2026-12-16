@@ -8,6 +8,7 @@ export default function SettingsPage() {
     site_name: '',
     min_discount_display: '10',
     deals_per_page: '50',
+    luxury_brands: '',
     banggood_enabled: 'false',
     banggood_app_key: '',
     banggood_app_secret: ''
@@ -149,7 +150,7 @@ export default function SettingsPage() {
                 max="90"
               />
               <p className="text-xs text-midnight-500 mt-1">
-                Only show deals with this discount or higher on the public site
+                Query rules decide what gets imported. The public site shows a strikethrough only when eBay published an original price.
               </p>
             </div>
             <div>
@@ -168,6 +169,24 @@ export default function SettingsPage() {
               </select>
             </div>
           </div>
+        </div>
+
+        <div className="glass rounded-xl p-6">
+          <h2 className="text-lg font-semibold mb-4">Luxury brand allow-list</h2>
+          <label className="block text-sm font-medium text-midnight-300 mb-2">
+            Brands to import
+          </label>
+          <textarea
+            value={settings.luxury_brands || ''}
+            onChange={(e) => setSettings({ ...settings, luxury_brands: e.target.value })}
+            className="input-dark w-full min-h-40 font-mono text-sm"
+            placeholder={'Rolex\nOmega\nLouis Vuitton'}
+          />
+          <p className="text-xs text-midnight-500 mt-2">
+            One brand per line. New imports and the startup cleanup keep a listing only when its title matches a brand here.
+            Parts, replicas, “style” or “inspired” titles, and for-parts condition are always excluded.
+            Clear this list to allow every brand.
+          </p>
         </div>
 
         {/* Banggood Settings */}

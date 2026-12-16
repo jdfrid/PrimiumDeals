@@ -42,6 +42,9 @@ console.log(`📂 Data directory: ${dataDir}`);
 
 import { initDatabase, prepare, getDb, saveDatabase } from './config/database.js';
 import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js';
+import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
+import { clearFabricatedDiscounts } from './services/dealPricing.js';
+import { applyCatalogCuration, brandsForSetting } from './services/dealCuration.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 
@@ -52,6 +55,9 @@ app.use(cors());
 app.use(express.json());
 // Register API before static so POST /api/* never hits the SPA or a stray file under dist/.
 app.use('/api', routes);
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
 
 const distDir = path.join(__dirname, '../../frontend/dist');
 
@@ -74,20 +80,23 @@ app.get('*', (req, res) => {
 });
 
 async function initializeAdmin() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'jdfrid@gmail.com';
-  const defaultPassword = '12345678';
-  
-  // Check if admin exists
-  const existingAdmin = prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
-  if (!existingAdmin) {
-    // Only create admin if doesn't exist
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-    prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(adminEmail, hashedPassword, 'Administrator', 'admin');
-    console.log(`✅ Admin user created: ${adminEmail} (default password: ${defaultPassword})`);
-  } else {
-    // Admin exists - DON'T reset password on every restart!
-    console.log(`✅ Admin user exists: ${adminEmail}`);
+  const result = await bootstrapInitialAdmin({
+    prepare,
+    hash: (password) => bcrypt.hash(password, 10)
+  });
+  if (result.created) {
+    console.log(`✅ Initial admin created for ${result.email}`);
+    return;
   }
+  if (result.reason === 'admin_exists') {
+    console.log('✅ Admin user already exists');
+    return;
+  }
+  if (result.reason === 'password_too_short') {
+    console.warn('⚠️ ADMIN_PASSWORD must be at least 8 characters. No admin was created.');
+    return;
+  }
+  console.warn('⚠️ No admin user exists. Set ADMIN_EMAIL and ADMIN_PASSWORD to create the first admin. No default account was created.');
 }
 
 function initializeCategories() {
@@ -114,26 +123,47 @@ function initializeDefaultRule() {
 
 async function initializeSampleDeals() {
   const result = await bootstrapEmptyDatabaseWithSamples({ prepare, getDb, saveDatabase });
-  if (!result.skipped && (result.mode === 'synthetic_search' || result.mode === 'synthetic_topup')) {
+  if (!result.skipped && result.mode === 'none') {
     console.warn(
-      '💡 Configure eBay API (EBAY_APP_ID + EBAY_CERT_ID or EBAY_CLIENT_SECRET, and EBAY_CAMPAIGN_ID) so new sample deals use real /itm/ listing URLs instead of search pages.'
+      '💡 Configure eBay API (EBAY_APP_ID + EBAY_CERT_ID or EBAY_CLIENT_SECRET, and EBAY_CAMPAIGN_ID) to import real listings. Demo discounts are not generated.'
     );
   }
 }
 
-/** Backfill discount_percent when NULL so public API filter does not drop rows. */
-function repairDealDiscountPercents() {
+function curateExistingCatalog() {
   try {
-    prepare(`
-      UPDATE deals SET discount_percent =
-        CAST(ROUND(((original_price - current_price) * 100.0) / original_price) AS REAL)
-      WHERE discount_percent IS NULL
-        AND original_price IS NOT NULL AND original_price > 0
-        AND current_price IS NOT NULL
-        AND original_price > current_price
-    `).run();
+    const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+    const brands = brandsForSetting(brandRow);
+    const rows = prepare(
+      'SELECT id, title, condition, image_url, is_active, discount_percent, has_real_discount, created_at FROM deals'
+    ).all();
+    const curated = applyCatalogCuration(getDb(), rows, brands);
+    if (curated.deactivated || curated.duplicates || curated.images) {
+      saveDatabase();
+      console.log(
+        `✅ Curation: deactivated ${curated.deactivated}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
+      );
+    }
   } catch (e) {
-    console.warn('repairDealDiscountPercents:', e.message || e);
+    console.warn('curateExistingCatalog:', e.message || e);
+  }
+}
+
+/** Drop invented 10%/15% strikethrough prices left by the old import fallback. */
+function repairFabricatedDiscounts() {
+  try {
+    const rows = prepare(
+      'SELECT id, ebay_item_id, original_price, current_price, discount_percent, has_real_discount FROM deals'
+    ).all();
+    const cleaned = clearFabricatedDiscounts(getDb(), rows);
+    if (cleaned.cleared || cleaned.deactivatedSamples) {
+      saveDatabase();
+      console.log(
+        `✅ Cleared ${cleaned.cleared} fabricated discounts; deactivated ${cleaned.deactivatedSamples} synthetic rows`
+      );
+    }
+  } catch (e) {
+    console.warn('repairFabricatedDiscounts:', e.message || e);
   }
 }
 
@@ -141,8 +171,9 @@ async function runDeferredInit() {
   await initializeAdmin();
   initializeCategories();
   initializeDefaultRule();
-  repairDealDiscountPercents();
+  repairFabricatedDiscounts();
   await initializeSampleDeals();
+  curateExistingCatalog();
   scheduler.init();
   console.log('✅ Deferred init (admin seed, scheduler) finished');
 }

@@ -1,4 +1,5 @@
 import initSqlJs from 'sql.js';
+import { DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -360,6 +361,13 @@ export async function initDatabase() {
     // Column already exists
   }
 
+  try {
+    db.run(`ALTER TABLE deals ADD COLUMN has_real_discount INTEGER DEFAULT 0`);
+    console.log('✅ Added has_real_discount column to deals table');
+  } catch (e) {
+    // Column already exists
+  }
+
   // Create unique index on source_item_id to prevent duplicates
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_deals_source_item_id ON deals(source_item_id) WHERE source_item_id IS NOT NULL AND source_item_id != ''`);
@@ -378,7 +386,7 @@ export async function initDatabase() {
 
   // Initialize default settings if not exist
   const defaultSettings = [
-    ['contact_email', 'jdfrid@gmail.com'],
+    ['contact_email', ''],
     ['site_name', 'Premium Deals'],
     ['min_discount_display', '10'],
     ['deals_per_page', '50'],
@@ -391,6 +399,11 @@ export async function initDatabase() {
     if (existing.length === 0 || existing[0].values.length === 0) {
       db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('${key}', '${value}')`);
     }
+  }
+
+  const brandSetting = db.exec(`SELECT key FROM settings WHERE key = 'luxury_brands'`);
+  if (brandSetting.length === 0 || brandSetting[0].values.length === 0) {
+    db.run('INSERT INTO settings (key, value) VALUES (?, ?)', ['luxury_brands', DEFAULT_LUXURY_BRANDS.join('\n')]);
   }
 
   try {

@@ -20,8 +20,8 @@ router.get('/health', (req, res) => {
   const proto = (xfProto || req.protocol || 'https').split(',')[0].trim();
   const host = req.get('host') || '';
 
-  /** Same eligibility as GET /api/public/deals (minDiscount 10, active rows). */
-  const minDiscount = 10;
+  /** Active rows the public storefront can list. Discounts are not required. */
+  const minDiscount = 0;
   let storefrontEligibleDealCount = null;
   let activeDealCount = null;
   let dealCountDbError = null;
@@ -41,7 +41,7 @@ router.get('/health', (req, res) => {
     service: 'primium-deals-api',
     /** Helps debug: browse this host; frontend must fetch this same origin unless VITE_API_URL matches this base exactly. */
     thisOrigin: host ? `${proto}://${host}` : null,
-    /** How many deals the public storefront can list (discount >= minPublicDiscount). If 0, check DB seed / query rules / eBay credentials. */
+    /** How many active deals the public storefront can list. A badge is shown only for a real original price. */
     storefrontEligibleDealCount,
     /** All active listings (ignored by public UI if discount too low). */
     activeDealCount,
@@ -66,79 +66,12 @@ router.post('/auth/verify-2fa', authController.verifyTwoFactor);
 router.post('/auth/resend-2fa', authController.resendTwoFactorCode);
 router.get('/auth/2fa-status', authController.getTwoFactorStatus);
 
-// Reset admin password (GET for easy access)
-router.get('/auth/reset-admin', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    const email = 'jdfrid@gmail.com';
-    const password = '12345678';
-    const hashedPassword = await bcrypt.default.hash(password, 10);
-    
-    console.log('🔐 Resetting admin...');
-    
-    // Delete ALL existing admins
-    const deleteResult = prepare('DELETE FROM users WHERE role = ?').run('admin');
-    console.log(`Deleted ${deleteResult.changes} existing admins`);
-    
-    // Create new admin
-    const insertResult = prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(
-      email, hashedPassword, 'Administrator', 'admin'
-    );
-    console.log(`Created admin with ID: ${insertResult.lastInsertRowid}`);
-    
-    // Verify it was created
-    const user = prepare('SELECT id, email, role FROM users WHERE email = ?').get(email);
-    console.log('Admin user:', user);
-    
-    res.json({ 
-      success: true,
-      message: 'Admin created!', 
-      email,
-      password,
-      userId: user?.id,
-      loginUrl: '/admin'
-    });
-  } catch (error) {
-    console.error('Reset admin error:', error);
-    res.status(500).json({ error: 'Failed to reset admin: ' + error.message });
-  }
-});
-
-// Debug: Check users in database
-router.get('/auth/check-users', (req, res) => {
-  try {
-    const users = prepare('SELECT id, email, name, role FROM users').all();
-    res.json({ count: users.length, users });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Also support POST
-router.post('/auth/reset-admin', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    const email = 'jdfrid@gmail.com';
-    const password = '12345678';
-    const hashedPassword = await bcrypt.default.hash(password, 10);
-    
-    prepare('DELETE FROM users WHERE role = ?').run('admin');
-    prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(
-      email, hashedPassword, 'Administrator', 'admin'
-    );
-    
-    res.json({ success: true, message: 'Admin created!', email, password });
-  } catch (error) {
-    console.error('Reset admin error:', error);
-    res.status(500).json({ error: 'Failed to reset admin: ' + error.message });
-  }
-});
 router.get('/public/deals', dealsController.getPublicDeals);
 router.get('/public/deals/:id', dealsController.getPublicDealById);
 router.get('/public/categories', categoriesController.getPublicCategories);
 
 // Clear all deals to refresh with correct URLs
-router.get('/debug/clear-deals', authenticateToken, (req, res) => {
+router.get('/debug/clear-deals', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     prepare('DELETE FROM social_posts').run();
     const result = prepare('DELETE FROM deals').run();
@@ -271,7 +204,7 @@ router.get('/admin/earnings/status', authenticateToken, async (req, res) => {
     const { default: epnService } = await import('../services/epnService.js');
     res.json({ 
       configured: epnService.isConfigured(),
-      accountSid: process.env.EPN_ACCOUNT_SID ? `✓ Set (${process.env.EPN_ACCOUNT_SID.substring(0,8)}...)` : '✗ Missing',
+      accountSid: process.env.EPN_ACCOUNT_SID ? '✓ Set' : '✗ Missing',
       authToken: process.env.EPN_AUTH_TOKEN ? '✓ Set' : '✗ Missing'
     });
   } catch (error) {
@@ -369,7 +302,7 @@ router.get('/admin/earnings/test', authenticateToken, async (req, res) => {
     const testUrl = `https://api.partner.ebay.com/Mediapartners/${accountSid}/Reports/ebay_partner_transaction_detail.json?STATUS=ALL&START_DATE=${monthAgo}&END_DATE=${today}&date_type=update_date`;
     const basicAuth = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
     
-    console.log('🔍 Testing EPN API:', testUrl);
+    console.log('🔍 Testing EPN API');
     
     const response = await fetch(testUrl, {
       headers: { 
@@ -379,12 +312,11 @@ router.get('/admin/earnings/test', authenticateToken, async (req, res) => {
     });
     
     const responseText = await response.text();
-    console.log('📊 EPN Response:', response.status, responseText.substring(0, 500));
+    console.log('📊 EPN Response status:', response.status);
     
     res.json({
       status: response.status,
       statusText: response.statusText,
-      url: testUrl,
       response: responseText.substring(0, 2000),
       success: response.ok
     });
@@ -669,8 +601,12 @@ router.get('/deals/featured', (req, res) => {
              c.name as category_name, c.icon as category_icon
       FROM deals d
       LEFT JOIN categories c ON d.category_id = c.id
-      WHERE d.is_active = 1 AND d.discount_percent >= 50
-      ORDER BY RANDOM()
+      WHERE d.is_active = 1
+      ORDER BY CASE
+        WHEN COALESCE(d.discount_percent, 0) BETWEEN 5 AND 70 THEN 0
+        WHEN COALESCE(d.discount_percent, 0) > 0 THEN 1
+        ELSE 2
+      END, d.created_at DESC
       LIMIT ?
     `).all(parseInt(limit));
     res.json({ deals });
@@ -777,64 +713,6 @@ router.get('/deals/inactive-count', authenticateToken, requireRole('admin'), (re
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
-  }
-});
-
-// Debug Banggood API
-router.get('/debug/banggood-test', async (req, res) => {
-  try {
-    const banggoodService = (await import('../services/banggoodService.js')).default;
-    
-    // Get credentials
-    const appKey = banggoodService.appKey;
-    const appSecret = banggoodService.appSecret;
-    
-    res.json({
-      configured: !!(appKey && appSecret),
-      appKey: appKey ? appKey.substring(0, 5) + '...' : 'NOT SET',
-      appSecretSet: !!appSecret,
-      message: appKey && appSecret ? 'Credentials configured, testing API...' : 'Missing credentials'
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Debug Banggood search with detailed logging
-router.get('/debug/banggood-search', async (req, res) => {
-  try {
-    const { keyword = 'phone' } = req.query;
-    const banggoodService = (await import('../services/banggoodService.js')).default;
-    
-    // Try to get token first
-    let tokenResult = null;
-    let tokenError = null;
-    try {
-      const token = await banggoodService.getAccessToken();
-      tokenResult = token ? 'Got token: ' + token.substring(0, 10) + '...' : 'No token';
-    } catch (e) {
-      tokenError = e.message;
-    }
-    
-    // Try search
-    let searchResults = [];
-    let searchError = null;
-    try {
-      searchResults = await banggoodService.searchProducts({ keywords: keyword, limit: 5 });
-    } catch (e) {
-      searchError = e.message;
-    }
-    
-    res.json({
-      keyword,
-      tokenResult,
-      tokenError,
-      searchError,
-      resultsCount: searchResults.length,
-      results: searchResults.slice(0, 3)
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message, stack: error.stack });
   }
 });
 
@@ -2139,12 +2017,12 @@ router.get('/seo/page-data', (req, res) => {
     
     // Default metadata
     let meta = {
-      title: 'Premium Deals | Luxury Brands at Best Prices - Up to 70% Off',
-      description: 'Discover exclusive deals on luxury brands. Designer handbags, watches, jewelry & accessories at up to 70% off. Authentic products with worldwide shipping.',
+      title: 'DealsLuxy | Verified prices on luxury brands',
+      description: 'Recognized luxury brands. A discount is shown only when the seller published an original price.',
       canonical: baseUrl,
       og: {
         title: 'Premium Deals - Luxury Brands at Best Prices',
-        description: 'Up to 70% off on designer brands. Handbags, watches, jewelry & more.',
+        description: 'Handbags, watches, and jewelry from recognized luxury brands.',
         image: `${baseUrl}/og-image.jpg`,
         type: 'website'
       }
@@ -2155,12 +2033,12 @@ router.get('/seo/page-data', (req, res) => {
       const slug = path.replace('/category/', '');
       const catName = slug.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
       meta = {
-        title: `${catName} Sale - Up to 70% Off | Premium Deals`,
-        description: `Shop ${catName.toLowerCase()} at incredible prices. Authentic designer ${catName.toLowerCase()} with up to 70% discount. Free worldwide shipping on orders.`,
+        title: `${catName} | DealsLuxy`,
+        description: `Shop ${catName.toLowerCase()} from recognized luxury brands. A discount is shown only when the seller published an original price.`,
         canonical: `${baseUrl}${path}`,
         og: {
-          title: `${catName} Sale - Up to 70% Off`,
-          description: `Discover amazing deals on ${catName.toLowerCase()}. Save big on authentic designer items.`,
+          title: `${catName} | DealsLuxy`,
+          description: `Recognized luxury brands in ${catName.toLowerCase()}.`,
           image: `${baseUrl}/og-${slug}.jpg`,
           type: 'website'
         }
@@ -2170,16 +2048,16 @@ router.get('/seo/page-data', (req, res) => {
     // Landing pages
     const landingPages = {
       '/designer-sale': {
-        title: 'Designer Sale 2024 - Up to 70% Off Luxury Brands | Dealsluxy',
-        description: 'Exclusive designer sale with up to 70% off luxury brands. Shop authentic designer handbags, watches, jewelry & accessories. Updated daily with new deals.',
+        title: 'Designer Sale | DealsLuxy',
+        description: 'Recognized luxury brands. A discount is shown only when the seller published an original price.',
       },
       '/luxury-watches-sale': {
         title: 'Luxury Watches Sale - Premium Timepieces Up to 60% Off | Dealsluxy',
-        description: 'Shop luxury watches at incredible prices. Rolex, Omega, TAG Heuer & more at up to 60% off. Authentic timepieces with warranty.',
+        description: 'Rolex, Omega, TAG Heuer, and other recognized watchmakers. A discount is shown only when the seller published an original price.',
       },
       '/designer-bags-sale': {
-        title: 'Designer Bags Sale - Luxury Handbags Up to 70% Off | Dealsluxy',
-        description: 'Discover designer handbags at unbeatable prices. Louis Vuitton, Gucci, Prada & more at up to 70% off. Authentic luxury bags.',
+        title: 'Designer Bags | DealsLuxy',
+        description: 'Louis Vuitton, Gucci, Prada, and other recognized houses. A discount is shown only when the seller published an original price.',
       }
     };
 
@@ -2188,115 +2066,6 @@ router.get('/seo/page-data', (req, res) => {
     }
 
     res.json(meta);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Clear eBay cache (useful for testing) - public for debugging
-router.get('/debug/clear-cache', async (req, res) => {
-  try {
-    const ebayService = (await import('../services/ebayService.js')).default;
-    ebayService.clearCache();
-    res.json({ success: true, message: 'eBay cache cleared' });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Test eBay search with specific parameters - public for debugging
-router.get('/debug/test-ebay-search', async (req, res) => {
-  try {
-    const ebayService = (await import('../services/ebayService.js')).default;
-    const { keyword = 'Rolex', categories = '', minPrice = 0, maxPrice = 5000, minDiscount = 20 } = req.query;
-    
-    const categoryIds = categories ? categories.split(',').map(c => c.trim()).filter(c => c) : [];
-    
-    console.log(`\n🧪 TEST SEARCH: "${keyword}"`);
-    console.log(`📂 Categories: ${categoryIds.length > 0 ? categoryIds.join(', ') : 'All'}`);
-    
-    const items = await ebayService.searchItems({
-      keywords: keyword,
-      categoryIds: categoryIds,
-      minPrice: parseFloat(minPrice),
-      maxPrice: parseFloat(maxPrice),
-      minDiscount: parseFloat(minDiscount),
-      limit: 50
-    });
-    
-    res.json({
-      keyword,
-      categories: categoryIds,
-      filters: { minPrice, maxPrice, minDiscount },
-      resultsCount: items.length,
-      sampleItems: items.slice(0, 5).map(i => ({
-        title: i.title?.substring(0, 60),
-        price: i.currentPrice,
-        discount: i.discountPercent,
-        category: i.categoryName
-      }))
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Database status check
-router.get('/debug/db-status', (req, res) => {
-  try {
-    const deals = prepare('SELECT COUNT(*) as count FROM deals').get();
-    const activeDeals = prepare('SELECT COUNT(*) as count FROM deals WHERE is_active = 1').get();
-    const categories = prepare('SELECT COUNT(*) as count FROM categories').get();
-    const sampleDeals = prepare('SELECT id, title, ebay_item_id, ebay_url, discount_percent FROM deals LIMIT 5').all();
-    
-    res.json({
-      totalDeals: deals.count,
-      activeDeals: activeDeals.count,
-      categories: categories.count,
-      sampleDeals
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// API Debug - see all rules and logs (public for debugging)
-router.get('/debug/api-usage', (req, res) => {
-  try {
-    const rules = prepare('SELECT id, name, schedule_cron, is_active, last_run FROM query_rules').all();
-    const logsToday = prepare("SELECT COUNT(*) as count FROM query_logs WHERE date(created_at) = date('now')").get();
-    const logsTotal = prepare("SELECT COUNT(*) as count FROM query_logs").get();
-    const recentLogs = prepare(`
-      SELECT l.created_at, l.status, l.items_found, l.items_added, l.error_message, r.name as rule_name 
-      FROM query_logs l 
-      LEFT JOIN query_rules r ON l.rule_id = r.id 
-      ORDER BY l.created_at DESC 
-      LIMIT 50
-    `).all();
-    
-    // Calculate expected daily API calls
-    let expectedDailyCalls = 0;
-    for (const rule of rules) {
-      if (rule.is_active) {
-        const cron = rule.schedule_cron;
-        if (cron === '0 * * * *') expectedDailyCalls += 24; // Every hour
-        else if (cron === '0 */6 * * *') expectedDailyCalls += 4; // Every 6 hours
-        else if (cron === '0 */12 * * *') expectedDailyCalls += 2; // Every 12 hours
-        else expectedDailyCalls += 1; // Daily or other
-      }
-    }
-    
-    res.json({
-      summary: {
-        apiCallsToday: logsToday.count,
-        totalApiCallsEver: logsTotal.count,
-        activeRules: rules.filter(r => r.is_active).length,
-        expectedDailyCalls,
-        ebayDailyLimit: 5000
-      },
-      rules,
-      recentLogs
-    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

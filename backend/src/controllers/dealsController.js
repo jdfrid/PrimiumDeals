@@ -93,14 +93,12 @@ export const toggleDealActive = (req, res) => {
 };
 
 export const getPublicDeals = (req, res) => {
-  const { page = 1, limit = 50, category, search, sort = 'random', seed, source } = req.query;
+  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source } = req.query;
   const offset = (page - 1) * limit;
-  const minDiscount = 10; // Show deals with 10%+ discount
-
-  // Include source field in SELECT
-  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?`;
-  let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?';
-  const params = [minDiscount];
+  // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
+  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
+  let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1';
+  const params = [];
 
   // Support both category ID (number) and category name (string)
   if (category) { 
@@ -137,26 +135,36 @@ export const getPublicDeals = (req, res) => {
   
   const { count } = prepare(countSql).get(...params);
 
-  // Default to random to mix sources together
+  // Seed is interpolated into ORDER BY, so it must be an integer.
+  const parsedSeed = Number.parseInt(seed, 10);
+  const randomSeed = Number.isFinite(parsedSeed)
+    ? Math.abs(parsedSeed) % 1000000
+    : Math.floor(Math.random() * 1000000);
+
+  // Featured leads with real, moderate markdowns, then other real discounts, then full price. Newest within each group.
+  const featuredOrder = ` ORDER BY CASE
+      WHEN COALESCE(d.discount_percent, 0) BETWEEN 5 AND 70 THEN 0
+      WHEN COALESCE(d.discount_percent, 0) > 0 THEN 1
+      ELSE 2
+    END, d.created_at DESC, d.id DESC`;
   switch (sort) {
     case 'price_asc': sql += ' ORDER BY d.current_price ASC'; break;
     case 'price_desc': sql += ' ORDER BY d.current_price DESC'; break;
-    case 'newest': sql += ' ORDER BY d.created_at DESC'; break;
+    case 'newest': sql += ' ORDER BY d.created_at DESC, d.id DESC'; break;
     case 'discount': sql += ' ORDER BY d.discount_percent DESC, d.id DESC'; break;
-    case 'random': 
+    case 'random':
+      sql += ` ORDER BY (d.id * ${randomSeed}) % 997`;
+      break;
+    case 'featured':
     default:
-      // Use a seeded random based on deal ID for consistent pagination
-      // This mixes eBay and Banggood products randomly
-      const randomSeed = seed || Math.floor(Math.random() * 1000000);
-      sql += ` ORDER BY (d.id * ${randomSeed}) % 997`; 
+      sql += featuredOrder;
       break;
   }
   sql += ' LIMIT ? OFFSET ?';
   params.push(parseInt(limit), offset);
   const deals = prepare(sql).all(...params);
 
-  // Generate a seed for random sorting if not provided
-  const responseSeed = (sort === 'random' || !sort) ? (seed || Math.floor(Math.random() * 1000000)) : undefined;
+  const responseSeed = sort === 'random' ? randomSeed : undefined;
 
   res.json({ 
     deals, 
@@ -167,15 +175,14 @@ export const getPublicDeals = (req, res) => {
 
 /** Single active public deal — same safe projection as getPublicDeals list rows. */
 export const getPublicDealById = (req, res) => {
-  const minDiscount = 10;
   const id = req.params.id;
   const deal = prepare(`
     SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
            d.currency, d.condition, d.ebay_url, d.source, c.name AS category_name, c.icon AS category_icon
     FROM deals d
     LEFT JOIN categories c ON d.category_id = c.id
-    WHERE d.id = ? AND d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?
-  `).get(id, minDiscount);
+    WHERE d.id = ? AND d.is_active = 1
+  `).get(id);
   if (!deal) return res.status(404).json({ error: 'Deal not found' });
   res.json(deal);
 };

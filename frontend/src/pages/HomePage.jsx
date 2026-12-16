@@ -5,6 +5,7 @@ import SiteLogo from '../components/SiteLogo';
 import api from '../services/api';
 import NewsletterPopup from '../components/NewsletterPopup';
 import NewsletterFooter from '../components/NewsletterFooter';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 // Source icons for different providers
 const SourceIcon = ({ source }) => {
@@ -26,7 +27,8 @@ const SourceIcon = ({ source }) => {
 };
 
 function DealCard({ deal }) {
-  const savings = deal.original_price - deal.current_price;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   // Track click in Google Analytics (using GA4 e-commerce events)
   const handleCardNav = () => {
@@ -74,10 +76,11 @@ function DealCard({ deal }) {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
-          {/* Discount Badge */}
-          <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-            -{deal.discount_percent}%
-          </div>
+          {showDiscount && (
+            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+              -{deal.discount_percent}%
+            </div>
+          )}
           {/* Source Icon */}
           <div className="absolute top-2 right-2">
             <SourceIcon source={deal.source} />
@@ -98,15 +101,19 @@ function DealCard({ deal }) {
 
           {/* Prices */}
           <div className="mt-auto">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
-            </div>
+            {showDiscount && (
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <div className="text-2xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-              <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-                <TrendingDown size={14} />
-                <span>Save ${savings?.toFixed(0)}</span>
-              </div>
+              {showDiscount && (
+                <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
+                  <TrendingDown size={14} />
+                  <span>Save ${savings?.toFixed(0)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -147,7 +154,7 @@ export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [sortBy, setSortBy] = useState('discount');
+  const [sortBy, setSortBy] = useState('featured');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -303,8 +310,8 @@ export default function HomePage() {
               </div>
               <div className="w-px h-10 bg-gray-200 hidden md:block" />
               <div className="hidden md:block">
-                <div className="text-2xl font-bold text-green-500">50%</div>
-                <div className="text-xs text-gray-500">Max Discount</div>
+                <div className="text-2xl font-bold text-green-500">Verified</div>
+                <div className="text-xs text-gray-500">Markdowns</div>
               </div>
             </div>
           </div>
@@ -383,11 +390,11 @@ export default function HomePage() {
                 <span className="text-white/90 text-sm font-medium">Exclusive Luxury Deals</span>
               </div>
               <h2 className="text-2xl md:text-3xl font-bold mb-2">Premium Brands, Unbeatable Prices</h2>
-              <p className="text-white/90">Watches, handbags, jewelry & accessories - all up to 50% off!</p>
+              <p className="text-white/90">Watches, handbags, and jewelry from recognized luxury brands.</p>
             </div>
             <div className="text-center md:text-right">
-              <div className="text-4xl md:text-5xl font-bold">30-50%</div>
-              <div className="text-white/80">OFF Everything</div>
+              <div className="text-4xl md:text-5xl font-bold">Real prices</div>
+              <div className="text-white/80">A discount only when the seller listed one</div>
             </div>
           </div>
         </div>
@@ -410,10 +417,11 @@ export default function HomePage() {
                 onChange={(e) => handleSortChange(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-100 bg-white"
               >
+                <option value="featured">Featured</option>
+                <option value="newest">Newest</option>
                 <option value="discount">Highest Discount</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
-                <option value="newest">Newest First</option>
                 <option value="random">Random</option>
               </select>
             </div>
