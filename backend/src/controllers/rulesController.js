@@ -1,6 +1,24 @@
 import { prepare } from '../config/database.js';
 import scheduler from '../services/scheduler.js';
 import ebayService from '../services/ebayService.js';
+import { normalizeRuleFields } from '../services/queryRules.js';
+
+const RULE_FIELDS = [
+  'name',
+  'keywords',
+  'ebay_category_ids',
+  'min_price',
+  'max_price',
+  'min_discount',
+  'max_discount',
+  'schedule_cron',
+  'is_active',
+  'sources',
+  'aliexpress_keywords',
+  'aliexpress_category_ids',
+  'ebay_sort',
+  'aliexpress_sort'
+];
 
 export const getRules = (req, res) => {
   const rules = prepare('SELECT * FROM query_rules ORDER BY created_at DESC').all();
@@ -15,8 +33,24 @@ export const getRule = (req, res) => {
 
 export const createRule = (req, res) => {
   try {
-    const { name, keywords, ebay_category_ids, min_price, max_price, min_discount, schedule_cron, is_active } = req.body;
-    const result = prepare('INSERT INTO query_rules (name, keywords, ebay_category_ids, min_price, max_price, min_discount, schedule_cron, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(name, keywords, ebay_category_ids, min_price || 0, max_price || 10000, min_discount || 30, schedule_cron || '0 0 * * *', is_active !== undefined ? is_active : 1);
+    const body = normalizeRuleFields(req.body || {});
+    const name = body.name;
+    const keywords = body.keywords;
+    const ebay_category_ids = body.ebay_category_ids || '';
+    const min_price = body.min_price || 0;
+    const max_price = body.max_price || 10000;
+    const min_discount = body.min_discount ?? 30;
+    const max_discount = body.max_discount ?? null;
+    const schedule_cron = body.schedule_cron || '0 0 * * *';
+    const is_active = body.is_active !== undefined ? body.is_active : 1;
+    const sources = body.sources || 'both';
+    const aliexpress_keywords = body.aliexpress_keywords || '';
+    const aliexpress_category_ids = body.aliexpress_category_ids || '';
+    const ebay_sort = body.ebay_sort || null;
+    const aliexpress_sort = body.aliexpress_sort || null;
+    const result = prepare(
+      `INSERT INTO query_rules (name, keywords, ebay_category_ids, min_price, max_price, min_discount, max_discount, schedule_cron, is_active, sources, aliexpress_keywords, aliexpress_category_ids, ebay_sort, aliexpress_sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(name, keywords, ebay_category_ids, min_price, max_price, min_discount, max_discount, schedule_cron, is_active, sources, aliexpress_keywords, aliexpress_category_ids, ebay_sort, aliexpress_sort);
     const newRule = prepare('SELECT * FROM query_rules WHERE id = ?').get(result.lastInsertRowid);
     if (newRule.is_active) scheduler.scheduleRule(newRule);
     res.status(201).json(newRule);
@@ -26,25 +60,14 @@ export const createRule = (req, res) => {
   }
 };
 
-const RULE_FIELDS = [
-  'name',
-  'keywords',
-  'ebay_category_ids',
-  'min_price',
-  'max_price',
-  'min_discount',
-  'schedule_cron',
-  'is_active'
-];
-
 export const updateRule = (req, res) => {
   try {
     const ruleId = req.params.id;
     const rule = prepare('SELECT * FROM query_rules WHERE id = ?').get(ruleId);
     if (!rule) return res.status(404).json({ error: 'Rule not found' });
 
-    const updates = req.body || {};
-    const fields = Object.keys(updates).filter((k) => k !== 'id' && RULE_FIELDS.includes(k));
+    const updates = normalizeRuleFields(req.body || {});
+    const fields = Object.keys(req.body || {}).filter((k) => k !== 'id' && RULE_FIELDS.includes(k));
     if (fields.length === 0) {
       return res.status(400).json({ error: 'No valid fields to update' });
     }

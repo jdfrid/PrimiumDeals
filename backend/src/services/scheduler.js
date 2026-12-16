@@ -5,7 +5,17 @@ import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
 import aliexpressService from './aliexpressService.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
-import { applyCatalogCuration, aliexpressRejectionReason, aliexpressSearchQueries, brandsForSetting, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
+import { applyCatalogCuration, aliexpressRejectionReason, brandsForSetting, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
+import {
+  aliExpressCursorKey,
+  aliExpressQueriesForRule,
+  dealActionForRule,
+  GLOBAL_MAX_DISCOUNT,
+  ruleSources,
+  RULES_IMPORT_SETTING,
+  RULES_IMPORT_VERSION,
+  STALE_DEAL_SQL
+} from './queryRules.js';
 
 /** Comma-separated keywords; falls back when empty so Run never silently skips eBay. */
 function parseRuleKeywords(raw) {
@@ -138,6 +148,12 @@ class Scheduler {
     const ruleMinDiscount = rule.min_discount ?? 10;
     const ruleMinPrice = rule.min_price ?? 0;
     const ruleMaxPrice = rule.max_price ?? 10000;
+    const ruleMaxDiscount = rule.max_discount == null || rule.max_discount === ''
+      ? null
+      : Math.min(GLOBAL_MAX_DISCOUNT, Number(rule.max_discount));
+    const sources = ruleSources(rule);
+    const wantEbay = !onlyAliExpress && sources.ebay;
+    const wantAliExpress = sources.aliexpress;
 
     try {
       const keywords = parseRuleKeywords(rule.keywords);
@@ -148,15 +164,15 @@ class Scheduler {
       const seenIds = new Set();
 
       // Check which providers are enabled
-      const ebayEnabled = ebayService.isConfigured();
+      const ebayEnabled = wantEbay && ebayService.isConfigured();
       const banggoodProvider = prepare('SELECT enabled FROM providers WHERE id = ?').get('banggood');
-      const banggoodEnabled = banggoodProvider?.enabled && process.env.BANGGOOD_APP_KEY;
+      const banggoodEnabled = wantEbay && banggoodProvider?.enabled && process.env.BANGGOOD_APP_KEY;
       const aliexpressProvider = prepare('SELECT enabled FROM providers WHERE id = ?').get('aliexpress');
       const aliexpressAllowed = !aliexpressProvider || Number(aliexpressProvider.enabled) === 1;
-      const aliexpressEnabled = aliexpressService.isConfigured() && aliexpressAllowed;
+      const aliexpressEnabled = wantAliExpress && aliexpressService.isConfigured() && aliexpressAllowed;
 
       // === EBAY SEARCH ===
-      if (!onlyAliExpress && ebayEnabled) {
+      if (ebayEnabled) {
         console.log(`\n${'🔍'.repeat(25)}`);
         console.log(`🔍 EBAY SEARCH - ${keywords.length} keywords to search`);
         console.log(`📋 Keywords list: ${keywords.slice(0, 10).join(', ')}${keywords.length > 10 ? '...' : ''}`);
@@ -179,7 +195,8 @@ class Scheduler {
               minPrice: ruleMinPrice,
               maxPrice: ruleMaxPrice,
               minDiscount: ruleMinDiscount,
-              limit: 100 // Increased from 50 to 100
+              sort: rule.ebay_sort || '',
+              limit: 100
             });
 
             for (const item of items) {
@@ -200,7 +217,7 @@ class Scheduler {
       }
 
       // === BANGGOOD SEARCH ===
-      if (!onlyAliExpress && banggoodEnabled) {
+      if (banggoodEnabled) {
         console.log(`🛒 Searching Banggood for ${keywords.length} keywords...`);
 
         for (const keyword of keywords) {
@@ -231,9 +248,10 @@ class Scheduler {
       }
 
       if (aliexpressEnabled) {
-        const brandQueries = aliexpressSearchQueries(luxuryBrands);
-        const aliKeywords = brandQueries.length > 0 ? brandQueries : keywords;
-        console.log(`🌏 AliExpress search for ${aliKeywords.length} brand keyword(s), tracking id ${aliexpressService.trackingId}`);
+        const cursorRow = prepare('SELECT value FROM settings WHERE key = ?').get(aliExpressCursorKey(rule.id));
+        const planned = aliExpressQueriesForRule(rule, cursorRow?.value || 0);
+        const aliKeywords = planned.queries.length > 0 ? planned.queries : keywords;
+        console.log(`🌏 AliExpress search for ${aliKeywords.length} keyword(s), tracking id ${aliexpressService.trackingId}${planned.rotated ? ' (rotating)' : ''}`);
         console.log(`🌏 AliExpress keywords: ${aliKeywords.slice(0, 8).join(' | ')}${aliKeywords.length > 8 ? ' | ...' : ''}`);
         for (const keyword of aliKeywords) {
           try {
@@ -242,7 +260,8 @@ class Scheduler {
               minPrice: ruleMinPrice,
               maxPrice: ruleMaxPrice,
               minDiscount: ruleMinDiscount,
-              limit: 20
+              categoryIds: rule.aliexpress_category_ids || '',
+              sort: rule.aliexpress_sort || ''
             });
             for (const item of items) {
               const uniqueKey = `aliexpress_${item.sourceItemId}`;
@@ -258,8 +277,15 @@ class Scheduler {
             searchErrors.push(`AliExpress "${keyword}": ${err.message}`);
           }
         }
-      } else if (!aliexpressService.isConfigured()) {
+        if (planned.rotated) {
+          prepare(
+            'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
+          ).run(aliExpressCursorKey(rule.id), String(planned.nextCursor));
+        }
+      } else if (wantAliExpress && !aliexpressService.isConfigured()) {
         console.log('🌏 AliExpress skipped (ALIEXPRESS_APP_KEY / ALIEXPRESS_APP_SECRET not set)');
+      } else if (wantAliExpress && !aliexpressAllowed) {
+        console.log('🌏 AliExpress skipped (provider disabled)');
       }
 
       if (!ebayEnabled && !banggoodEnabled && !aliexpressEnabled) {
@@ -271,11 +297,12 @@ class Scheduler {
       const sourceStats = {};
       const statsFor = (source) => {
         if (!sourceStats[source]) {
-          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0 };
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0 };
         }
         return sourceStats[source];
       };
       for (const item of allItems) statsFor(item.source || 'ebay').fetched++;
+      const aliSamples = { junk: [], brand: [], seller: [], condition: [], discount: [] };
 
       if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
         errorMessage = searchErrors.slice(0, 2).join('; ');
@@ -345,24 +372,35 @@ class Scheduler {
                   originalPrice: item.originalPrice,
                   currentPrice: item.currentPrice
                 });
-          if (rejection) {
+          const belowMinDiscount = item.discountPercent < ruleMinDiscount;
+          const outsidePrice = item.currentPrice < ruleMinPrice || item.currentPrice > ruleMaxPrice;
+          const aboveRuleMax = ruleMaxDiscount != null && Number.isFinite(ruleMaxDiscount) && item.discountPercent > ruleMaxDiscount && !rejection;
+          const action = dealActionForRule({
+            rejection,
+            outsidePrice: !rejection && outsidePrice,
+            belowMinDiscount: !rejection && !outsidePrice && belowMinDiscount,
+            aboveRuleMax
+          });
+          if (action === 'deactivate') {
             if (stats[rejection] != null) stats[rejection]++;
             else stats.junk++;
+            if (source === 'aliexpress' && aliSamples[rejection] && aliSamples[rejection].length < 5) {
+              const title = String(item.title || '').replace(/\s+/g, ' ').slice(0, 140);
+              const shop = String(item.sellerName || '').replace(/\s+/g, ' ').slice(0, 80);
+              aliSamples[rejection].push({ title, shop });
+            }
             if (existingDeal) {
               prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
               itemsRemoved++;
             }
             continue;
           }
-
-          const belowMinDiscount = item.discountPercent < ruleMinDiscount;
-          const outsidePrice = item.currentPrice < ruleMinPrice || item.currentPrice > ruleMaxPrice;
-          if (outsidePrice || belowMinDiscount) {
+          if (action === 'refresh') {
             if (outsidePrice) stats.price++;
-            else stats.minDiscount++;
+            else if (belowMinDiscount) stats.minDiscount++;
+            else stats.maxDiscount++;
             if (existingDeal) {
-              prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
-              itemsRemoved++;
+              prepare('UPDATE deals SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
             }
             continue;
           }
@@ -410,8 +448,13 @@ class Scheduler {
 
       for (const [source, stats] of Object.entries(sourceStats)) {
         console.log(
-          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}`
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}`
         );
+      }
+      for (const [reason, rows] of Object.entries(aliSamples)) {
+        if (!rows.length) continue;
+        console.log(`🌏 AliExpress sample drops (${reason}):`);
+        for (const row of rows) console.log(`  - ${row.title} | shop: ${row.shop || '(none)'}`);
       }
 
       if (!errorMessage && itemsFound === 0 && ebayEnabled) {
@@ -501,8 +544,48 @@ class Scheduler {
   }
 
   cleanupOldDeals() {
-    const result = prepare("UPDATE deals SET is_active = 0 WHERE updated_at < datetime('now', '-7 days') AND is_active = 1").run();
-    console.log(`🧹 Deactivated ${result.changes} old deals`);
+    const result = prepare(STALE_DEAL_SQL).run();
+    console.log(`🧹 Deactivated ${result.changes} deals with no rule refresh in 7 days`);
+  }
+
+  /**
+   * Run every active rule once after a rules-version change. The settings key is
+   * written before the searches so a restart does not start a second pass.
+   * Returns true when this process scheduled that pass.
+   */
+  runStartupImportIfNeeded() {
+    let current = '';
+    try {
+      current = prepare('SELECT value FROM settings WHERE key = ?').get(RULES_IMPORT_SETTING)?.value || '';
+    } catch (err) {
+      console.warn('Startup rule import version check failed:', err.message);
+      return false;
+    }
+    if (current === RULES_IMPORT_VERSION) return false;
+    prepare(
+      'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
+    ).run(RULES_IMPORT_SETTING, RULES_IMPORT_VERSION);
+    const rules = prepare('SELECT id, name FROM query_rules WHERE is_active = 1 ORDER BY id').all();
+    console.log(`🚀 Background import of ${rules.length} active rule(s), version ${RULES_IMPORT_VERSION}`);
+    setImmediate(() => {
+      this.runRulesSequentially(rules).catch((err) => {
+        console.error('Startup rule import failed:', err.message);
+      });
+    });
+    return true;
+  }
+
+  async runRulesSequentially(rules) {
+    for (const rule of rules) {
+      try {
+        console.log(`🚀 Startup rule "${rule.name}"`);
+        await this.executeRule(rule.id);
+      } catch (err) {
+        console.error(`🚀 Startup rule "${rule.name}" failed:`, err.message);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    console.log('🚀 Startup rule import finished');
   }
 
   refreshRule(ruleId) {

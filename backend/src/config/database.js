@@ -157,7 +157,13 @@ export async function initDatabase() {
       min_price REAL,
       max_price REAL,
       min_discount REAL DEFAULT 30,
+      max_discount REAL,
       schedule_cron TEXT DEFAULT '0 0 * * *',
+      sources TEXT DEFAULT 'both',
+      aliexpress_keywords TEXT,
+      aliexpress_category_ids TEXT,
+      ebay_sort TEXT,
+      aliexpress_sort TEXT,
       is_active INTEGER DEFAULT 1,
       last_run DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -372,6 +378,21 @@ export async function initDatabase() {
     db.run('ALTER TABLE deals ADD COLUMN seller_feedback_score INTEGER');
   } catch {
     /* column exists */
+  }
+
+  for (const statement of [
+    'ALTER TABLE query_rules ADD COLUMN max_discount REAL',
+    "ALTER TABLE query_rules ADD COLUMN sources TEXT DEFAULT 'both'",
+    'ALTER TABLE query_rules ADD COLUMN aliexpress_keywords TEXT',
+    'ALTER TABLE query_rules ADD COLUMN aliexpress_category_ids TEXT',
+    'ALTER TABLE query_rules ADD COLUMN ebay_sort TEXT',
+    'ALTER TABLE query_rules ADD COLUMN aliexpress_sort TEXT'
+  ]) {
+    try {
+      db.run(statement);
+    } catch {
+      /* column exists */
+    }
   }
   try {
     db.run('ALTER TABLE deals ADD COLUMN seller_top_rated INTEGER');

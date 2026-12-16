@@ -257,7 +257,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Flame size={14} className="text-orange-400" />
-            <span>Hot deals from eBay with worldwide shipping</span>
+            <span>Hot luxury deals with worldwide shipping</span>
           </div>
           <div className="flex items-center gap-4">
             <a href="/terms" className="hover:text-orange-400 transition-colors">Terms of Service</a>
@@ -512,7 +512,7 @@ export default function HomePage() {
             <div>
               <SiteLogo showLink={false} variant="dark" size="md" className="mb-4" />
               <p className="text-gray-400 text-sm leading-relaxed">
-                We bring you the best deals on luxury brands from eBay. 
+                We bring you the best deals on luxury brands from trusted retailers. 
                 All products are verified and ship worldwide.
               </p>
             </div>

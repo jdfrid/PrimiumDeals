@@ -129,13 +129,25 @@ export function titleMatchesBrand(title, brands) {
   return false;
 }
 
-/** New, new with tags, or new in/with box. Used, pre-owned, and refurbished do not pass. */
+/** New retail condition. Used, pre-owned, refurbished, open box, and defective new do not pass. */
 export function isNewRetailCondition(condition) {
-  const text = fold(condition).replace(/[^a-z0-9]+/g, ' ').trim();
+  const text = fold(condition).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!text) return false;
   if (/\b(used|pre owned|preowned|refurbished|for parts|open box|like new)\b/.test(text)) return false;
   if (/\bwithout tags\b/.test(text) || /\bwith defects\b/.test(text)) return false;
-  return text === 'new' || text === 'brand new' || text === 'new with tags' || text === 'new with box' || text === 'new in box';
+  if (
+    text === 'new' ||
+    text === 'brand new' ||
+    text === 'new with tags' ||
+    text === 'new with box' ||
+    text === 'new in box' ||
+    text === 'new with box and papers' ||
+    text === 'new with box papers' ||
+    text === 'new with packaging'
+  ) {
+    return true;
+  }
+  return /^((brand )?new)\b/.test(text) && /\b(with box and papers|with box papers|with packaging)\b/.test(text);
 }
 
 /** More than 80% below the published original price. */

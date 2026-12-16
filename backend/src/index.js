@@ -45,6 +45,7 @@ import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js
 import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
 import { clearFabricatedDiscounts } from './services/dealPricing.js';
 import { applyCatalogCuration, brandsForSetting } from './services/dealCuration.js';
+import { seedTargetedQueryRules } from './services/queryRules.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 import {
@@ -142,6 +143,19 @@ function initializeDefaultRule() {
   }
 }
 
+function seedTargetedRules() {
+  const db = {
+    get: (sql, ...params) => prepare(sql).get(...params),
+    all: (sql, ...params) => prepare(sql).all(...params),
+    run: (sql, ...params) => prepare(sql).run(...params)
+  };
+  const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+  const result = seedTargetedQueryRules(db, brandsForSetting(brandRow));
+  console.log(
+    `✅ Targeted rules: deactivated broad ${result.deactivatedBroad}, inserted ${result.inserted}, updated ${result.updated}`
+  );
+}
+
 async function initializeSampleDeals() {
   const result = await bootstrapEmptyDatabaseWithSamples({ prepare, getDb, saveDatabase });
   if (!result.skipped && result.mode === 'none') {
@@ -191,11 +205,12 @@ async function runDeferredInit() {
   await initializeAdmin();
   initializeCategories();
   initializeDefaultRule();
+  seedTargetedRules();
   repairFabricatedDiscounts();
   await initializeSampleDeals();
   curateExistingCatalog();
   scheduler.init();
-  scheduler.backfillAliExpressIfEmpty();
+  if (!scheduler.runStartupImportIfNeeded()) scheduler.backfillAliExpressIfEmpty();
   console.log('✅ Deferred init (admin seed, scheduler) finished');
 }
 
