@@ -33,7 +33,6 @@ export const OWNER_ALLOWLIST_ADDITIONS = ['Invicta', 'Michael Kors', 'Coach', 'R
  */
 export const ALIEXPRESS_OFFICIAL_BRANDS = [
   'OLEVS',
-  'Pagani Design',
   'BERNY',
   'BAGSMART',
   'Tigernu',
@@ -219,6 +218,84 @@ export function shopNameIsBrandStore(shopName, brands) {
   return false;
 }
 
+const WATCH_REFERENCE_RULES = [
+  {
+    owners: ['Seiko', 'Grand Seiko'],
+    pattern: /\b(?:SNXS|SNZG|SNKL|SRPD|SRPE|SRPB|SBGA|SBGR|SARB|SARX|SBDX|SKX|SPB|SNK|SRP|SLA|SSB|SSC|SNE|SUR|SSA)\d+[A-Z0-9]*\b/i
+  },
+  {
+    owners: ['Seiko', 'Grand Seiko'],
+    pattern: /\b(?:7S26|4R36|6R35)\b/i
+  },
+  {
+    owners: ['Rolex'],
+    pattern: /\b(?:228238|116610|126610|116500|126500|126710|116710|124060|114060|116613|126613|126334|116334|116520|126518|126519|116518|1[12]\d{4})[A-Z]{0,4}\b/i
+  },
+  {
+    owners: ['Omega'],
+    pattern: /\b\d{3}\.\d{2}\.\d{2}(?:\.\d{2}){0,4}\b/
+  },
+  {
+    owners: ['Cartier'],
+    pattern: /\bW(?:SSA|STA|GSA)[A-Z0-9]*\b/i
+  },
+  {
+    owners: ['Tudor'],
+    pattern: /\bM79\d{2,}[A-Z0-9]*\b/i
+  },
+  {
+    owners: ['Panerai'],
+    pattern: /\bPAM0\d*[A-Z0-9]*\b/i
+  },
+  {
+    owners: ['Breitling'],
+    pattern: /\bAB01\d*[A-Z0-9]*\b/i
+  },
+  {
+    owners: ['Casio', 'G-Shock'],
+    pattern: /\b(?:GMW-B\d{4}|GW-M\d{4}|GA-?\d{4}|DW-?\d{4}|GM-?\d{4}|AE-?\d{4}|F-?91W|A168[A-Z0-9]*|AQ-|GST-|MTG-|MRG-)[A-Z0-9]*/i
+  }
+];
+
+function referenceBrandNames(title) {
+  const names = [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS, 'Casio', 'G-Shock', 'Seiko', 'Citizen', 'Tissot'];
+  const seen = new Set();
+  const found = [];
+  for (const brand of names) {
+    const key = fold(brand);
+    if (seen.has(key) || !titleMatchesBrand(title, [brand])) continue;
+    seen.add(key);
+    found.push(brand);
+  }
+  return found;
+}
+
+function referenceOwnedByTitle(title, owners) {
+  const named = referenceBrandNames(title);
+  if (!named.length) return false;
+  const ownerKeys = new Set(owners.map((brand) => fold(brand)));
+  const hasOwner = named.some((brand) => ownerKeys.has(fold(brand)));
+  const hasOther = named.some((brand) => !ownerKeys.has(fold(brand)));
+  return hasOwner && !hasOther;
+}
+
+/**
+ * A model code that belongs to a different watch brand. Empty when the title is
+ * that brand's own reference, or when the token is a shared movement or a size.
+ * NH35/NH36 is allowed unless the title also says Seiko.
+ */
+export function foreignWatchReference(title) {
+  const text = String(title || '');
+  if (/\bnh3[56]\b/i.test(text) && /\bseiko\b/i.test(text)) return 'NH35';
+  for (const rule of WATCH_REFERENCE_RULES) {
+    const match = text.match(rule.pattern);
+    if (!match) continue;
+    if (referenceOwnedByTitle(text, rule.owners)) continue;
+    return match[0];
+  }
+  return '';
+}
+
 /** Top-rated, or at least 98% positive with 500 feedback. Missing seller data does not pass. */
 export function isReputableEbaySeller(seller = {}) {
   if (seller.topRated === true || seller.topRated === 1 || seller.seller_top_rated === 1) return true;
@@ -233,6 +310,7 @@ export function listingRejectionReason({ title, condition, brands, discountPerce
   if (/for parts|not working|parts only|for repair/i.test(String(condition || '')) || TITLE_JUNK.some((pattern) => pattern.test(name)) || hasCounterfeitStyle(name, brands)) {
     return 'junk';
   }
+  if (foreignWatchReference(name)) return 'reference';
   if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
   if (brands && brands.length > 0 && !titleMatchesBrand(name, brands)) return 'brand';
   return null;
@@ -268,7 +346,8 @@ const ALIEXPRESS_HOMAGE_PATTERNS = [
   'Vacheron', 'Richard Mille', 'Seiko mod', 'Seiko', 'Grand Seiko', 'Casio', 'G-Shock', 'Citizen', 'Tissot',
   'Longines', 'Oris', 'Zenith', 'Tag Heuer', 'Bulgari', 'Bvlgari', 'mod', 'mods', 'custom', 'Louis Vuitton', 'LV',
   'Gucci', 'Chanel', 'Hermes', 'Prada', 'Dior', 'homage', 'inspired', 'replica', 'AAA', 'mirror', 'clone', 'style',
-  'copy', 'fake', 'luxury brand'
+  'copy', 'fake', 'luxury brand', 'top brand', 'famous brand', 'top luxury', 'swiss', 'geneva',
+  'original design', 'same as', 'similar to', 'like the'
 ].map(homageTermPattern).concat([
   /(?:^|[^a-z0-9])bell(?:[\s-]+(?:and|&)[\s-]+|[\s-]+)ross(?:[^a-z0-9]|$)/i,
   /(?:^|[^a-z0-9])1\s*:\s*1(?:[^a-z0-9]|$)/i
@@ -312,6 +391,7 @@ export function aliexpressRejectionReason({ title, condition, brands, shopName, 
   if (!isNewRetailCondition(condition || 'New')) return 'condition';
   const name = `${title || ''} ${shopName || ''}`;
   if (TITLE_JUNK.some((pattern) => pattern.test(name)) || hasCounterfeitStyle(title, brands)) return 'junk';
+  if (foreignWatchReference(title)) return 'reference';
   if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
   if (brands && brands.length > 0 && titleMatchesBrand(title, brands)) {
     if (!isOfficialAliExpress({ shopName, official, brands })) return 'seller';

@@ -338,12 +338,12 @@ class Scheduler {
       const sourceStats = {};
       const statsFor = (source) => {
         if (!sourceStats[source]) {
-          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, homage: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0, brandCap: 0 };
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, homage: 0, reference: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0, brandCap: 0 };
         }
         return sourceStats[source];
       };
       for (const item of allItems) statsFor(item.source || 'ebay').fetched++;
-      const aliSamples = { junk: [], homage: [], brand: [], seller: [], condition: [], discount: [] };
+      const aliSamples = { junk: [], homage: [], reference: [], brand: [], seller: [], condition: [], discount: [] };
       const sunglassesSavedByBrand = new Map();
 
       if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
@@ -503,7 +503,7 @@ class Scheduler {
 
       for (const [source, stats] of Object.entries(sourceStats)) {
         console.log(
-          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, homage ${stats.homage}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}, brandCap ${stats.brandCap}`
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, homage ${stats.homage}, reference ${stats.reference}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}, brandCap ${stats.brandCap}`
         );
       }
       for (const [reason, rows] of Object.entries(aliSamples)) {

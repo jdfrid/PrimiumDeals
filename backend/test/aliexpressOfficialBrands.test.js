@@ -8,6 +8,7 @@ import {
   aliexpressRejectionReason,
   applyCatalogCuration,
   ebayRejectionReason,
+  foreignWatchReference,
   hasAliExpressHomage,
   listingRejectionReason
 } from '../src/services/dealCuration.js';
@@ -33,6 +34,7 @@ function decide(overrides) {
 
 test('AliExpress official brands are separate from the eBay allow-list and exclude LIGE', () => {
   assert.equal(ALIEXPRESS_OFFICIAL_BRANDS.includes('LIGE'), false);
+  assert.equal(ALIEXPRESS_OFFICIAL_BRANDS.includes('Pagani Design'), false);
   assert.equal(ALIEXPRESS_OFFICIAL_MIN_PRICE, 30);
   for (const brand of ALIEXPRESS_OFFICIAL_BRANDS) {
     assert.equal(
@@ -63,8 +65,8 @@ test('an AliExpress item passes only from that brand official or flagship store'
   assert.equal(decide({ shopName: 'OLEVS Flagship Store' }), null);
   assert.equal(decide({ shopName: '  olevs   official   store ' }), null);
   assert.equal(
-    decide({ title: 'Pagani Design Men Quartz Watch', shopName: 'PAGANI DESIGN Official Store' }),
-    null
+    decide({ title: 'Pagani Design Men Quartz Watch', shopName: 'PAGANI DESIGN Official Store', official: true }),
+    'brand'
   );
 
   for (const shopName of [
@@ -80,7 +82,7 @@ test('an AliExpress item passes only from that brand official or flagship store'
   }
   assert.equal(
     decide({ title: 'Pagani Design Men Quartz Watch', shopName: 'PAGANI DESIGN Choice', official: true }),
-    'seller'
+    'brand'
   );
   assert.equal(
     decide({ title: 'LIGE Men Watch', shopName: 'LIGE Watch Dropshipping Store', official: true }),
@@ -122,6 +124,80 @@ test('homage titles are rejected and short tokens match only as whole words', ()
   assert.equal(hasAliExpressHomage('Bell & Ross'), true);
 });
 
+test('another brand reference code is rejected and own-brand codes and movements stay', () => {
+  const shop = 'BERNY Official Store';
+  for (const code of ['SNXS75', 'SKX007', 'SRPD55', 'SPB143', 'SBGA211', 'SARB033', '7S26']) {
+    assert.equal(decide({ title: `BERNY Titanium Men Watch ${code}`, shopName: shop }), 'reference', code);
+    assert.equal(foreignWatchReference(`Seiko ${code}`), '');
+  }
+  assert.equal(decide({ title: 'BERNY diver 116610', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'OLEVS diver 126610LN', shopName: 'OLEVS Official Store' }), 'reference');
+  assert.equal(foreignWatchReference('Rolex Submariner 116610'), '');
+  assert.equal(foreignWatchReference('Rolex Submariner 126610LN'), '');
+  assert.equal(
+    ebayRejectionReason({
+      title: 'Rolex Submariner 116610',
+      condition: 'New',
+      brands: ['Rolex', 'Fossil'],
+      currentPrice: 8000,
+      discountPercent: 20,
+      seller: { topRated: true }
+    }),
+    null
+  );
+  assert.equal(
+    ebayRejectionReason({
+      title: 'Fossil Grant SNXS75',
+      condition: 'New',
+      brands: ['Rolex', 'Fossil'],
+      currentPrice: 120,
+      discountPercent: 30,
+      seller: { topRated: true }
+    }),
+    'reference'
+  );
+  assert.equal(decide({ title: 'BERNY GA-2100', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'OLEVS DW-5600', shopName: 'OLEVS Official Store' }), 'reference');
+  assert.equal(foreignWatchReference('Casio GA-2100'), '');
+  assert.equal(foreignWatchReference('G-Shock DW-5600'), '');
+  assert.equal(decide({ title: 'BERNY 310.30.42', shopName: shop }), 'reference');
+  assert.equal(foreignWatchReference('Omega Seamaster 310.30.42'), '');
+  assert.equal(decide({ title: 'BERNY WSSA0018', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'BERNY M79030', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'BERNY PAM01312', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'BERNY AB011012', shopName: shop }), 'reference');
+  assert.equal(foreignWatchReference('Cartier Santos WSSA0018'), '');
+  assert.equal(foreignWatchReference('Tudor Black Bay M79030'), '');
+  assert.equal(foreignWatchReference('Panerai Luminor PAM01312'), '');
+  assert.equal(foreignWatchReference('Breitling Navitimer AB011012'), '');
+
+  assert.equal(decide({ title: 'BERNY MIYOTA 8215 Automatic 40mm 20ATM', shopName: shop }), null);
+  assert.equal(decide({ title: 'BERNY ST2130 Field Watch 10Bar 2026', shopName: shop }), null);
+  assert.equal(decide({ title: 'BERNY NH35 mechanical', shopName: shop }), null);
+  assert.equal(decide({ title: 'BERNY Seiko NH35', shopName: shop }), 'reference');
+  assert.equal(
+    decide({
+      title: 'BAGSMART Camera Backpack for Nikon Canon DSLR 15.6inch',
+      shopName: 'BAGSMART Official Store'
+    }),
+    null
+  );
+  assert.equal(decide({ title: 'OLEVS top brand watch', shopName: 'OLEVS Official Store' }), 'homage');
+  assert.equal(decide({ title: 'OLEVS top luxury diver', shopName: 'OLEVS Official Store' }), 'homage');
+  assert.equal(decide({ title: 'OLEVS swiss geneva', shopName: 'OLEVS Official Store' }), 'homage');
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Rolex Submariner Swiss Made 116610',
+      shopName: 'Rolex Official Store',
+      condition: 'New',
+      brands: ['Rolex'],
+      currentPrice: 8000,
+      discountPercent: 20
+    }),
+    null
+  );
+});
+
 test('new official-store brands keep the discount cap, new-only rule, and a 30 dollar floor', () => {
   assert.equal(decide({ shopName: 'OLEVS Official Store', currentPrice: 30 }), null);
   assert.equal(decide({ shopName: 'OLEVS Official Store', currentPrice: 29.99, originalPrice: 40, discountPercent: 25 }), 'price');
@@ -160,12 +236,14 @@ test('startup curation keeps a genuine official-store deal and deactivates failu
     row(3, 'OLEVS Watch Men GMT Luxury', 'OLEVS Official Store', 45, 'aliexpress'),
     row(4, plain.title, 'OLEVS Watch Factory Store', 45, 'aliexpress'),
     row(5, plain.title, 'OLEVS Official Store', 22, 'aliexpress'),
-    row(6, 'Rolex Submariner', 'Rolex Official Store', 4000, 'aliexpress'),
-    row(7, plain.title, 'OLEVS Official Store', 45, 'ebay')
+    row(6, 'Rolex Submariner 116610', 'Rolex Official Store', 4000, 'aliexpress'),
+    row(7, plain.title, 'OLEVS Official Store', 45, 'ebay'),
+    row(8, 'BERNY Titanium Men Watch Supper Luminous Sport Field Quartz Wristwatch Sapphire SNXS75 Watches', 'BERNY Official Store', 52, 'aliexpress'),
+    row(9, "2026 New PAGANI DESIGN Men's Watches Fashion Sports Gold Watch", 'Pagani Design Official Store', 65, 'aliexpress')
   ];
   const db = trackingDb();
   applyCatalogCuration(db, rows, luxury);
-  assert.deepEqual(db.deactivated.sort((a, b) => a - b), [2, 3, 4, 5, 7]);
+  assert.deepEqual(db.deactivated.sort((a, b) => a - b), [2, 3, 4, 5, 7, 8, 9]);
 });
 
 test('the dedicated AliExpress rule searches genuine brands every run at a 30 dollar floor', () => {
@@ -176,8 +254,6 @@ test('the dedicated AliExpress rule searches genuine brands every run at a 30 do
   const required = [
     'OLEVS watch',
     'OLEVS Official Store',
-    'Pagani Design watch',
-    'Pagani Design Official Store',
     'BERNY watch',
     'BAGSMART backpack',
     'BAGSMART Official Store',
@@ -194,6 +270,8 @@ test('the dedicated AliExpress rule searches genuine brands every run at a 30 do
     assert.equal(second.queries.includes(query), true, `next ${query}`);
   }
   assert.equal(first.queries.includes('Fossil watch'), true);
+  assert.equal(first.queries.includes('Pagani Design watch'), false);
+  assert.equal(first.queries.includes('Pagani Design Official Store'), false);
   const both = aliExpressQueriesForRule({ aliexpress_keywords: 'omega watch, rolex watch', sources: 'both' }, 0);
   assert.equal(both.queries.includes('OLEVS watch'), false);
   assert.deepEqual(aliExpressQueryPriceBounds('OLEVS watch', 20, 5000), { minPrice: 30, maxPrice: 5000 });
@@ -221,7 +299,6 @@ test('homepage caps AliExpress and each official brand without dropping deals', 
 
   const officialTitles = {
     OLEVS: 'OLEVS Men Quartz Watch Stainless Steel Waterproof',
-    'Pagani Design': 'Pagani Design Men Quartz Watch',
     BERNY: 'BERNY Men Quartz Watch',
     BAGSMART: 'BAGSMART backpack travel',
     Tigernu: 'Tigernu backpack travel',
