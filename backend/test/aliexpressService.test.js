@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import aliexpressService, {
   signTopRequest,
   formatGmt8Timestamp,
+  dollarsToAliExpressCents,
+  aliExpressSalePriceParams,
   mapAffiliateProduct,
   extractAffiliateProducts,
   extractPromotionLink
@@ -42,6 +44,19 @@ test('stays unconfigured when the app secret is missing and defaults the trackin
   if (previous.key != null) process.env.ALIEXPRESS_APP_KEY = previous.key;
   if (previous.secret != null) process.env.ALIEXPRESS_APP_SECRET = previous.secret;
   if (previous.tracking != null) process.env.ALIEXPRESS_TRACKING_ID = previous.tracking;
+});
+
+test('converts dollar rule bounds to AliExpress cents', () => {
+  assert.equal(dollarsToAliExpressCents(31.41), 3141);
+  assert.equal(dollarsToAliExpressCents(100), 10000);
+  assert.equal(dollarsToAliExpressCents(5000), 500000);
+  assert.equal(dollarsToAliExpressCents(0), null);
+  assert.equal(dollarsToAliExpressCents(-5), null);
+  assert.deepEqual(aliExpressSalePriceParams(100, 5000), {
+    min_sale_price: 10000,
+    max_sale_price: 500000
+  });
+  assert.deepEqual(aliExpressSalePriceParams(0, 0), {});
 });
 
 test('formats timestamps in GMT+8', () => {

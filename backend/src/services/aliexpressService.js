@@ -52,6 +52,25 @@ export function extractPromotionLink(payload) {
   return first.promotion_link || first.promotionLink || '';
 }
 
+/**
+ * AliExpress min_sale_price / max_sale_price are the lowest currency unit (cents for USD).
+ * $31.41 is 3141. Dollar rule bounds must be converted before the request.
+ */
+export function dollarsToAliExpressCents(dollars) {
+  const amount = Number(dollars);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return Math.round(amount * 100);
+}
+
+export function aliExpressSalePriceParams(minPrice, maxPrice) {
+  const params = {};
+  const minCents = dollarsToAliExpressCents(minPrice);
+  const maxCents = dollarsToAliExpressCents(maxPrice);
+  if (minCents != null) params.min_sale_price = minCents;
+  if (maxCents != null) params.max_sale_price = maxCents;
+  return params;
+}
+
 function parseMoney(value) {
   if (value == null || value === '') return null;
   const n = Number(String(value).replace(/[^0-9.]/g, ''));
@@ -178,8 +197,7 @@ class AliExpressService {
       tracking_id: this.trackingId,
       platform_product_type: 'ALL'
     };
-    if (Number(minPrice) > 0) business.min_sale_price = Number(minPrice);
-    if (Number(maxPrice) > 0) business.max_sale_price = Number(maxPrice);
+    Object.assign(business, aliExpressSalePriceParams(minPrice, maxPrice));
 
     const data = await this.call('aliexpress.affiliate.product.query', business);
     const products = extractAffiliateProducts(data);
