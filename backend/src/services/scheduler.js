@@ -208,6 +208,14 @@ class Scheduler {
 
       console.log(`📦 Total unique items from all sources: ${allItems.length}`);
       itemsFound = allItems.length;
+      const sourceStats = {};
+      const statsFor = (source) => {
+        if (!sourceStats[source]) {
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, price: 0, minDiscount: 0 };
+        }
+        return sourceStats[source];
+      };
+      for (const item of allItems) statsFor(item.source || 'ebay').fetched++;
 
       if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
         errorMessage = searchErrors.slice(0, 2).join('; ');
@@ -217,6 +225,7 @@ class Scheduler {
       for (const item of allItems) {
         const source = item.source || 'ebay';
         const itemId = source === 'ebay' ? item.ebayItemId : item.sourceItemId;
+        const stats = statsFor(source);
         try {
           if (!itemId) {
             console.warn('Skipping item without id:', item.title?.slice(0, 60));
@@ -249,6 +258,8 @@ class Scheduler {
             brands: luxuryBrands
           });
           if (rejection) {
+            if (rejection === 'brand') stats.brand++;
+            else stats.junk++;
             if (existingDeal) {
               prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
               itemsRemoved++;
@@ -256,51 +267,52 @@ class Scheduler {
             continue;
           }
 
-          if (existingDeal) {
-            const meetsMinDiscount = item.discountPercent >= ruleMinDiscount;
-            const meetsMinPrice = item.currentPrice >= ruleMinPrice;
-            const meetsMaxPrice = item.currentPrice <= ruleMaxPrice;
-
-            if (meetsMinDiscount && meetsMinPrice && meetsMaxPrice) {
-              prepare(
-                'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-              ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, existingDeal.id);
-
-              if (existingDeal.current_price !== item.currentPrice || existingDeal.discount_percent !== item.discountPercent) {
-                itemsUpdated++;
-              }
-            } else {
+          const belowMinDiscount = item.discountPercent < ruleMinDiscount;
+          const outsidePrice = item.currentPrice < ruleMinPrice || item.currentPrice > ruleMaxPrice;
+          if (outsidePrice || belowMinDiscount) {
+            if (outsidePrice) stats.price++;
+            else stats.minDiscount++;
+            if (existingDeal) {
               prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
               itemsRemoved++;
             }
-          } else {
-            const meetsMinDiscount = item.discountPercent >= ruleMinDiscount;
-            const meetsMinPrice = item.currentPrice >= ruleMinPrice;
-            const meetsMaxPrice = item.currentPrice <= ruleMaxPrice;
+            continue;
+          }
 
-            if (meetsMinDiscount && meetsMinPrice && meetsMaxPrice) {
-              // Double-check for duplicates before inserting (by source_item_id)
-              const duplicateCheck = prepare('SELECT id FROM deals WHERE source_item_id = ?').get(itemId);
-              if (duplicateCheck) {
-                // Already exists, update instead
-                prepare(
-                  'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-                ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, duplicateCheck.id);
-              } else {
-                // Insert new item
-                const insertResult = prepare(
-                  'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                ).run(itemId, itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
-                itemsAdded++;
-                if (insertResult.lastInsertRowid) {
-                  newDealIds.push(Number(insertResult.lastInsertRowid));
-                }
+          stats.saved++;
+          if (existingDeal) {
+            prepare(
+              'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+            ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, existingDeal.id);
+
+            if (existingDeal.current_price !== item.currentPrice || existingDeal.discount_percent !== item.discountPercent) {
+              itemsUpdated++;
+            }
+          } else {
+            const duplicateCheck = prepare('SELECT id FROM deals WHERE source_item_id = ?').get(itemId);
+            if (duplicateCheck) {
+              prepare(
+                'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+              ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, duplicateCheck.id);
+            } else {
+              const insertResult = prepare(
+                'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              ).run(itemId, itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
+              itemsAdded++;
+              if (insertResult.lastInsertRowid) {
+                newDealIds.push(Number(insertResult.lastInsertRowid));
               }
             }
           }
         } catch (err) {
           console.error('Error saving deal:', err.message, itemId || item.title?.slice(0, 40));
         }
+      }
+
+      for (const [source, stats] of Object.entries(sourceStats)) {
+        console.log(
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, price ${stats.price}, minDiscount ${stats.minDiscount}`
+        );
       }
 
       if (!errorMessage && itemsFound === 0 && ebayEnabled) {
