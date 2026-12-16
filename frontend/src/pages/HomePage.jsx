@@ -17,6 +17,13 @@ const SourceIcon = ({ source }) => {
       </div>
     );
   }
+  if (source === 'aliexpress') {
+    return (
+      <div className="w-6 h-6 rounded bg-red-500 flex items-center justify-center text-white text-xs font-bold shadow" title="AliExpress">
+        A
+      </div>
+    );
+  }
   // Default to eBay
   return (
     <div className="w-6 h-6 rounded bg-blue-600 flex items-center justify-center shadow" title="eBay">
@@ -156,11 +163,17 @@ export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [sortBy, setSortBy] = useState('featured');
+  const [sortBy, setSortBy] = useState('random');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [randomSeed, setRandomSeed] = useState(null);
+  const [randomSeed, setRandomSeed] = useState(() => {
+    try {
+      return sessionStorage.getItem('dealsluxy_home_seed');
+    } catch {
+      return null;
+    }
+  });
   const [dealsLoadError, setDealsLoadError] = useState(null);
 
   useEffect(() => {
@@ -188,15 +201,25 @@ export default function HomePage() {
       const params = { page, sort: sortBy };
       if (selectedCategory) params.category = selectedCategory;
       // Use seed for consistent random pagination
-      if (sortBy === 'random' && randomSeed) {
-        params.seed = randomSeed;
+      if (sortBy === 'random') {
+        let seed = randomSeed;
+        try {
+          seed = seed || sessionStorage.getItem('dealsluxy_home_seed');
+        } catch {
+          /* private mode */
+        }
+        if (seed) params.seed = seed;
       }
       const data = await api.getPublicDeals(params);
       setDeals(data.deals);
       setPagination(data.pagination);
-      // Store seed for pagination
-      if (data.seed && !randomSeed) {
-        setRandomSeed(data.seed);
+      if (data.seed) {
+        try {
+          sessionStorage.setItem('dealsluxy_home_seed', String(data.seed));
+        } catch {
+          /* private mode */
+        }
+        if (!randomSeed) setRandomSeed(String(data.seed));
       }
       
       // GA4: Track view_item_list event
@@ -227,9 +250,6 @@ export default function HomePage() {
   const handleSortChange = (newSort) => {
     setSortBy(newSort);
     setPage(1);
-    if (newSort === 'random') {
-      setRandomSeed(null); // New random seed
-    }
     // GA4: Track filter usage
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'filter_used', {
@@ -243,9 +263,6 @@ export default function HomePage() {
     const catName = catId ? categories.find(c => c.id === catId)?.name : 'All';
     setSelectedCategory(catId);
     setPage(1);
-    if (sortBy === 'random') {
-      setRandomSeed(null); // New random seed
-    }
     // GA4: Track category filter
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'filter_used', {
@@ -420,12 +437,12 @@ export default function HomePage() {
                 onChange={(e) => handleSortChange(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-100 bg-white"
               >
+                <option value="random">Random</option>
                 <option value="featured">Featured</option>
                 <option value="newest">Newest</option>
                 <option value="discount">Highest Discount</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
-                <option value="random">Random</option>
               </select>
             </div>
           </div>

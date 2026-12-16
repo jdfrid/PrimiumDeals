@@ -11,6 +11,7 @@ import voicePlannerRoutes from './voicePlannerRoutes.js';
 import { resolveDealOutboundUrl } from '../utils/dealOutboundUrl.js';
 import { adminReseedSampleDeals } from '../services/sampleDealsSeed.js';
 import ebayService from '../services/ebayService.js';
+import aliexpressService from '../services/aliexpressService.js';
 import socialAutomation from '../services/socialAutomation.js';
 
 const router = express.Router();
@@ -56,8 +57,16 @@ router.get('/health', (req, res) => {
         }
       : {}),
     ...(dealCountDbError ? { dealCountDbError } : {}),
-    telegram: socialAutomation.getTelegramStatus()
+    telegram: socialAutomation.getTelegramStatus(),
+    aliexpress: aliexpressService.status(),
+    ...(!aliexpressService.isConfigured()
+      ? { aliexpressHint: 'Set ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET to import AliExpress deals. eBay keeps working without them.' }
+      : {})
   });
+});
+
+router.all('/aliexpress/callback', (req, res) => {
+  res.status(200).json({ ok: true, service: 'aliexpress-callback' });
 });
 
 // Public Auth

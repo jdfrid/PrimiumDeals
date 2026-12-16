@@ -274,6 +274,17 @@ export default function RulesManager() {
         </div>
       )}
 
+      {ebayHealth?.aliexpress && (
+        <div className={`mb-4 rounded-lg border px-4 py-3 text-sm ${ebayHealth.aliexpress.configured ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100' : 'border-midnight-600 bg-midnight-800/60 text-midnight-200'}`}>
+          <strong className={ebayHealth.aliexpress.configured ? 'text-emerald-300' : 'text-midnight-100'}>
+            AliExpress {ebayHealth.aliexpress.configured ? 'ready' : 'not configured'}.
+          </strong>{' '}
+          {ebayHealth.aliexpress.configured
+            ? `Query Rules also search AliExpress (tracking id ${ebayHealth.aliexpress.trackingId}).`
+            : (ebayHealth.aliexpressHint || 'Set ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET. eBay imports continue either way.')}
+        </div>
+      )}
+
       <div className="space-y-4">
         {loading ? (
           [...Array(3)].map((_, i) => (

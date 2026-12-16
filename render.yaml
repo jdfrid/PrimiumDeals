@@ -35,6 +35,13 @@ services:
       #   sync: false
       - key: EBAY_CAMPAIGN_ID
         sync: false
+      # Optional AliExpress Affiliates API. Missing values skip AliExpress and leave eBay running.
+      - key: ALIEXPRESS_APP_KEY
+        sync: false
+      - key: ALIEXPRESS_APP_SECRET
+        sync: false
+      - key: ALIEXPRESS_TRACKING_ID
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
