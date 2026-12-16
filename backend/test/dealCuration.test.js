@@ -175,10 +175,64 @@ test('eBay keeps new listings from reputable sellers and rejects steep discounts
   assert.equal(ebayRejectionReason({ ...item, discountPercent: 71, seller: { topRated: true } }), 'discount');
   assert.equal(
     listingRejectionReason({ title: 'Fossil Grant casual style watch', condition: 'New', brands }),
-    null
+    'junk'
+  );
+  assert.equal(
+    ebayRejectionReason({
+      title: 'Fossil Grant casual style watch',
+      condition: 'New',
+      brands,
+      seller: { topRated: true }
+    }),
+    'junk'
+  );
+  assert.equal(
+    ebayRejectionReason({
+      title: 'Modern Style',
+      condition: 'New',
+      brands,
+      seller: { topRated: true }
+    }),
+    'junk'
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Fossil Grant casual style watch',
+      shopName: 'Fossil Official Store',
+      condition: 'New',
+      brands
+    }),
+    'junk'
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Modern Style',
+      shopName: 'Fossil Official Store',
+      condition: 'New',
+      brands
+    }),
+    'junk'
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Fossil Grant watch',
+      shopName: 'Fossil Style Store',
+      condition: 'New',
+      brands
+    }),
+    'junk'
   );
   assert.equal(
     listingRejectionReason({ title: 'Rolex style Submariner', condition: 'New', brands }),
+    'junk'
+  );
+  assert.equal(
+    aliexpressRejectionReason({
+      title: 'Rolex style Submariner',
+      shopName: 'Rolex Official Store',
+      condition: 'New',
+      brands
+    }),
     'junk'
   );
   assert.equal(

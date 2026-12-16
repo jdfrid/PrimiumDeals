@@ -41,6 +41,7 @@ const TITLE_JUNK = [
   /\bsuper\s*clone\b/i,
   /\b1\s*:\s*1\b/,
   /\bunbranded\b/i,
+  /\bstyle\b/i,
   /\bstyle of\b/i,
   /\bin the style\b/i,
   /\bAAA\+?\b/,
