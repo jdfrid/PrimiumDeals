@@ -3,6 +3,7 @@
 
 import crypto from 'crypto';
 import { prepare } from '../config/database.js';
+import { resolveMarketplacePrice } from './dealPricing.js';
 
 // Try different API URLs
 const API_URLS = [
@@ -248,27 +249,27 @@ class BanggoodService {
     
     for (const product of products) {
       try {
-        const originalPrice = parseFloat(product.price || product.original_price || 0);
-        const currentPrice = parseFloat(product.sale_price || product.price || 0);
-        
-        let discountPercent = 0;
-        if (originalPrice > currentPrice && originalPrice > 0) {
-          discountPercent = Math.round((1 - currentPrice / originalPrice) * 100);
-        } else if (product.discount) {
-          discountPercent = parseInt(product.discount);
-        }
-
-        // Apply discount filter
-        if (discountPercent < minDiscount) continue;
+        const sale = parseFloat(product.sale_price || product.price || 0);
+        const list = parseFloat(product.original_price || 0);
+        const price = parseFloat(product.price || 0);
+        const originalCandidate = list > sale ? list : price > sale ? price : null;
+        const priced = resolveMarketplacePrice({
+          currentPrice: sale,
+          originalPriceValue: originalCandidate,
+          discountPercentage: originalCandidate ? product.discount : null,
+          minDiscount
+        });
+        if (!priced) continue;
 
         results.push({
           sourceItemId: product.product_id || product.sku || '',
           source: 'banggood',
           title: product.title || product.product_name || '',
           imageUrl: product.image_url || product.img_url || product.thumb || '',
-          originalPrice: originalPrice || currentPrice * 1.3,
-          currentPrice: currentPrice,
-          discountPercent: discountPercent || 28,
+          originalPrice: priced.originalPrice,
+          currentPrice: priced.currentPrice,
+          discountPercent: priced.discountPercent,
+          hasRealDiscount: priced.hasRealDiscount,
           currency: product.currency || 'USD',
           condition: 'New',
           productUrl: product.url || product.product_url || '',

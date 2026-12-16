@@ -20,8 +20,8 @@ router.get('/health', (req, res) => {
   const proto = (xfProto || req.protocol || 'https').split(',')[0].trim();
   const host = req.get('host') || '';
 
-  /** Same eligibility as GET /api/public/deals (minDiscount 10, active rows). */
-  const minDiscount = 10;
+  /** Active rows the public storefront can list. Discounts are not required. */
+  const minDiscount = 0;
   let storefrontEligibleDealCount = null;
   let activeDealCount = null;
   let dealCountDbError = null;
@@ -41,7 +41,7 @@ router.get('/health', (req, res) => {
     service: 'primium-deals-api',
     /** Helps debug: browse this host; frontend must fetch this same origin unless VITE_API_URL matches this base exactly. */
     thisOrigin: host ? `${proto}://${host}` : null,
-    /** How many deals the public storefront can list (discount >= minPublicDiscount). If 0, check DB seed / query rules / eBay credentials. */
+    /** How many active deals the public storefront can list. A badge is shown only for a real original price. */
     storefrontEligibleDealCount,
     /** All active listings (ignored by public UI if discount too low). */
     activeDealCount,

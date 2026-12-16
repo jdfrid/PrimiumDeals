@@ -1,8 +1,9 @@
 import cron from 'node-cron';
 import socialAutomation from './socialAutomation.js';
-import { prepare, saveDatabase } from '../config/database.js';
+import { prepare, saveDatabase, getDb } from '../config/database.js';
 import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
+import { clearFabricatedDiscounts } from './dealPricing.js';
 
 /** Comma-separated keywords; falls back when empty so Run never silently skips eBay. */
 function parseRuleKeywords(raw) {
@@ -208,8 +209,8 @@ class Scheduler {
 
             if (meetsMinDiscount && meetsMinPrice && meetsMaxPrice) {
               prepare(
-                'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-              ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, existingDeal.id);
+                'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+              ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, existingDeal.id);
 
               if (existingDeal.current_price !== item.currentPrice || existingDeal.discount_percent !== item.discountPercent) {
                 itemsUpdated++;
@@ -229,13 +230,13 @@ class Scheduler {
               if (duplicateCheck) {
                 // Already exists, update instead
                 prepare(
-                  'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-                ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, duplicateCheck.id);
+                  'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+                ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, duplicateCheck.id);
               } else {
                 // Insert new item
                 const insertResult = prepare(
-                  'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                ).run(source === 'ebay' ? itemId : '', itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
+                  'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                ).run(source === 'ebay' ? itemId : '', itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
                 itemsAdded++;
                 if (insertResult.lastInsertRowid) {
                   newDealIds.push(Number(insertResult.lastInsertRowid));
@@ -252,6 +253,20 @@ class Scheduler {
         console.warn(
           `⚠️ Rule "${rule.name}": 0 items from eBay. Widen price range or lower min discount (currently ${ruleMinDiscount}%).`
         );
+      }
+
+      try {
+        const rows = prepare(
+          'SELECT id, ebay_item_id, original_price, current_price, discount_percent, has_real_discount FROM deals'
+        ).all();
+        const cleaned = clearFabricatedDiscounts(getDb(), rows);
+        if (cleaned.cleared || cleaned.deactivatedSamples) {
+          console.log(
+            `🧹 Cleared ${cleaned.cleared} fabricated discounts; deactivated ${cleaned.deactivatedSamples} synthetic rows`
+          );
+        }
+      } catch (cleanErr) {
+        console.warn('clearFabricatedDiscounts:', cleanErr.message || cleanErr);
       }
 
       prepare('UPDATE query_rules SET last_run = CURRENT_TIMESTAMP WHERE id = ?').run(ruleId);

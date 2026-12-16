@@ -1,5 +1,6 @@
 import { TrendingDown, ShoppingBag } from 'lucide-react';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 function SourceBadge({ source }) {
   if (source === 'banggood') {
@@ -50,10 +51,8 @@ export default function DealPreview({ deal, loading, error, className = '', foot
 
   if (!deal) return null;
 
-  const savings =
-    deal.original_price != null && deal.current_price != null
-      ? Number(deal.original_price) - Number(deal.current_price)
-      : null;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? Number(deal.original_price) - Number(deal.current_price) : null;
   const currency = deal.currency || 'USD';
 
   return (
@@ -64,9 +63,11 @@ export default function DealPreview({ deal, loading, error, className = '', foot
           alt={deal.title || ''}
           className="w-full h-full object-cover"
         />
-        <div className="absolute top-3 left-3 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-          -{deal.discount_percent}%
-        </div>
+        {showDiscount && (
+          <div className="absolute top-3 left-3 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+            -{deal.discount_percent}%
+          </div>
+        )}
         <div className="absolute top-3 right-3">
           <SourceBadge source={deal.source} />
         </div>
@@ -81,7 +82,9 @@ export default function DealPreview({ deal, loading, error, className = '', foot
         <h1 className="text-xl md:text-2xl font-bold text-gray-900 leading-snug">{deal.title}</h1>
 
         <div className="flex flex-wrap items-end gap-3">
-          <span className="text-gray-400 line-through">{formatMoney(deal.original_price, currency)}</span>
+          {showDiscount && (
+            <span className="text-gray-400 line-through">{formatMoney(deal.original_price, currency)}</span>
+          )}
           <span className="text-3xl font-bold text-gray-900">{formatMoney(deal.current_price, currency)}</span>
           {savings != null && savings > 0 && (
             <span className="inline-flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">

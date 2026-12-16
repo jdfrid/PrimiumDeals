@@ -95,12 +95,10 @@ export const toggleDealActive = (req, res) => {
 export const getPublicDeals = (req, res) => {
   const { page = 1, limit = 50, category, search, sort = 'random', seed, source } = req.query;
   const offset = (page - 1) * limit;
-  const minDiscount = 10; // Show deals with 10%+ discount
-
-  // Include source field in SELECT
-  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?`;
-  let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?';
-  const params = [minDiscount];
+  // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
+  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
+  let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1';
+  const params = [];
 
   // Support both category ID (number) and category name (string)
   if (category) { 
@@ -169,15 +167,14 @@ export const getPublicDeals = (req, res) => {
 
 /** Single active public deal — same safe projection as getPublicDeals list rows. */
 export const getPublicDealById = (req, res) => {
-  const minDiscount = 10;
   const id = req.params.id;
   const deal = prepare(`
     SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
            d.currency, d.condition, d.ebay_url, d.source, c.name AS category_name, c.icon AS category_icon
     FROM deals d
     LEFT JOIN categories c ON d.category_id = c.id
-    WHERE d.id = ? AND d.is_active = 1 AND COALESCE(d.discount_percent, 0) >= ?
-  `).get(id, minDiscount);
+    WHERE d.id = ? AND d.is_active = 1
+  `).get(id);
   if (!deal) return res.status(404).json({ error: 'Deal not found' });
   res.json(deal);
 };

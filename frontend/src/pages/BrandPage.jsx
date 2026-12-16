@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ChevronRight, Tag, Clock, Shield, Star, TrendingDown, ShoppingBag, Search, Filter } from 'lucide-react';
 import api from '../services/api';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 // Brand configurations with SEO data
 const BRANDS = {
@@ -98,7 +99,8 @@ const BRANDS = {
 };
 
 function DealCard({ deal }) {
-  const savings = deal.original_price - deal.current_price;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   const handleClick = () => {
     if (typeof window.gtag === 'function') {
@@ -126,20 +128,26 @@ function DealCard({ deal }) {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
-          <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-            -{deal.discount_percent}%
-          </div>
+          {showDiscount && (
+            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+              -{deal.discount_percent}%
+            </div>
+          )}
         </div>
         <div className="p-4 flex flex-col flex-1">
           <h3 className="font-medium text-gray-800 text-sm line-clamp-2 mb-2">{deal.title}</h3>
           <div className="flex items-center justify-between mt-auto">
             <div>
-              <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              {showDiscount && (
+                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              )}
               <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
             </div>
-            <div className="text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-              Save ${savings?.toFixed(0)}
-            </div>
+            {showDiscount && (
+              <div className="text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
+                Save ${savings?.toFixed(0)}
+              </div>
+            )}
           </div>
         </div>
       </Link>

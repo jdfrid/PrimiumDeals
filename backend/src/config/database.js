@@ -360,6 +360,13 @@ export async function initDatabase() {
     // Column already exists
   }
 
+  try {
+    db.run(`ALTER TABLE deals ADD COLUMN has_real_discount INTEGER DEFAULT 0`);
+    console.log('✅ Added has_real_discount column to deals table');
+  } catch (e) {
+    // Column already exists
+  }
+
   // Create unique index on source_item_id to prevent duplicates
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_deals_source_item_id ON deals(source_item_id) WHERE source_item_id IS NOT NULL AND source_item_id != ''`);

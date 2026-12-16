@@ -5,6 +5,7 @@ import SiteLogo from '../components/SiteLogo';
 import api from '../services/api';
 import NewsletterPopup from '../components/NewsletterPopup';
 import NewsletterFooter from '../components/NewsletterFooter';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 // Source icons for different providers
 const SourceIcon = ({ source }) => {
@@ -26,7 +27,8 @@ const SourceIcon = ({ source }) => {
 };
 
 function DealCard({ deal }) {
-  const savings = deal.original_price - deal.current_price;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   // Track click in Google Analytics (using GA4 e-commerce events)
   const handleCardNav = () => {
@@ -74,10 +76,11 @@ function DealCard({ deal }) {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
-          {/* Discount Badge */}
-          <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-            -{deal.discount_percent}%
-          </div>
+          {showDiscount && (
+            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+              -{deal.discount_percent}%
+            </div>
+          )}
           {/* Source Icon */}
           <div className="absolute top-2 right-2">
             <SourceIcon source={deal.source} />
@@ -98,15 +101,19 @@ function DealCard({ deal }) {
 
           {/* Prices */}
           <div className="mt-auto">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
-            </div>
+            {showDiscount && (
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <div className="text-2xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-              <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-                <TrendingDown size={14} />
-                <span>Save ${savings?.toFixed(0)}</span>
-              </div>
+              {showDiscount && (
+                <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
+                  <TrendingDown size={14} />
+                  <span>Save ${savings?.toFixed(0)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

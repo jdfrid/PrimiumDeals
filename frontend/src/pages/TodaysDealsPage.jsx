@@ -4,9 +4,11 @@ import { Calendar, Clock, TrendingDown, ShoppingBag, Share2, Copy, Check } from 
 import api from '../services/api';
 import { getDealShareUrl } from '../utils/dealShareUrl';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
+import { hasDisplayedDiscount } from '../utils/dealDisplay';
 
 function DealCard({ deal, onShare }) {
-  const savings = deal.original_price - deal.current_price;
+  const showDiscount = hasDisplayedDiscount(deal);
+  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   return (
     <div className="bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
@@ -18,9 +20,11 @@ function DealCard({ deal, onShare }) {
             className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
             loading="lazy"
           />
-          <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-            -{deal.discount_percent}%
-          </div>
+          {showDiscount && (
+            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+              -{deal.discount_percent}%
+            </div>
+          )}
           <div className="absolute top-2 right-2 bg-green-500 text-white px-2 py-1 rounded-lg text-xs font-medium shadow">
             NEW
           </div>
@@ -31,13 +35,17 @@ function DealCard({ deal, onShare }) {
           </h3>
           <div className="flex items-center justify-between mb-3">
             <div>
-              <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              {showDiscount && (
+                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
+              )}
               <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
             </div>
-            <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-              <TrendingDown size={14} />
-              ${savings?.toFixed(0)}
-            </div>
+            {showDiscount && (
+              <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
+                <TrendingDown size={14} />
+                ${savings?.toFixed(0)}
+              </div>
+            )}
           </div>
         </div>
       </Link>
@@ -69,7 +77,9 @@ function ShareModal({ deal, onClose }) {
 
   const shareUrl = getDealShareUrl(deal.id);
   const trackUrl = getTrackClickUrl(deal.id);
-  const shareText = `🔥 ${deal.discount_percent}% OFF! ${deal.title?.substring(0, 60)}...\n\n💰 Was: $${deal.original_price?.toFixed(0)} → Now: $${deal.current_price?.toFixed(0)}\n\n🛒 Deal page: ${shareUrl}\n\n🔗 Quick checkout (tracked): ${trackUrl}\n\n#deals #luxury #sale`;
+  const shareText = hasDisplayedDiscount(deal)
+    ? `🔥 ${deal.discount_percent}% OFF! ${deal.title?.substring(0, 60)}...\n\n💰 Was: $${deal.original_price?.toFixed(0)} → Now: $${deal.current_price?.toFixed(0)}\n\n🛒 Deal page: ${shareUrl}\n\n🔗 Quick checkout (tracked): ${trackUrl}\n\n#deals #luxury #sale`
+    : `${deal.title?.substring(0, 80)}\n\n💰 $${deal.current_price?.toFixed(0)}\n\n🛒 Deal page: ${shareUrl}\n\n🔗 Quick checkout (tracked): ${trackUrl}\n\n#deals #luxury`;
   
   const copyToClipboard = () => {
     navigator.clipboard.writeText(shareText);

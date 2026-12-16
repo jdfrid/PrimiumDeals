@@ -43,6 +43,7 @@ console.log(`📂 Data directory: ${dataDir}`);
 import { initDatabase, prepare, getDb, saveDatabase } from './config/database.js';
 import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js';
 import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
+import { clearFabricatedDiscounts } from './services/dealPricing.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 
@@ -121,26 +122,28 @@ function initializeDefaultRule() {
 
 async function initializeSampleDeals() {
   const result = await bootstrapEmptyDatabaseWithSamples({ prepare, getDb, saveDatabase });
-  if (!result.skipped && (result.mode === 'synthetic_search' || result.mode === 'synthetic_topup')) {
+  if (!result.skipped && result.mode === 'none') {
     console.warn(
-      '💡 Configure eBay API (EBAY_APP_ID + EBAY_CERT_ID or EBAY_CLIENT_SECRET, and EBAY_CAMPAIGN_ID) so new sample deals use real /itm/ listing URLs instead of search pages.'
+      '💡 Configure eBay API (EBAY_APP_ID + EBAY_CERT_ID or EBAY_CLIENT_SECRET, and EBAY_CAMPAIGN_ID) to import real listings. Demo discounts are not generated.'
     );
   }
 }
 
-/** Backfill discount_percent when NULL so public API filter does not drop rows. */
-function repairDealDiscountPercents() {
+/** Drop invented 10%/15% strikethrough prices left by the old import fallback. */
+function repairFabricatedDiscounts() {
   try {
-    prepare(`
-      UPDATE deals SET discount_percent =
-        CAST(ROUND(((original_price - current_price) * 100.0) / original_price) AS REAL)
-      WHERE discount_percent IS NULL
-        AND original_price IS NOT NULL AND original_price > 0
-        AND current_price IS NOT NULL
-        AND original_price > current_price
-    `).run();
+    const rows = prepare(
+      'SELECT id, ebay_item_id, original_price, current_price, discount_percent, has_real_discount FROM deals'
+    ).all();
+    const cleaned = clearFabricatedDiscounts(getDb(), rows);
+    if (cleaned.cleared || cleaned.deactivatedSamples) {
+      saveDatabase();
+      console.log(
+        `✅ Cleared ${cleaned.cleared} fabricated discounts; deactivated ${cleaned.deactivatedSamples} synthetic rows`
+      );
+    }
   } catch (e) {
-    console.warn('repairDealDiscountPercents:', e.message || e);
+    console.warn('repairFabricatedDiscounts:', e.message || e);
   }
 }
 
@@ -148,7 +151,7 @@ async function runDeferredInit() {
   await initializeAdmin();
   initializeCategories();
   initializeDefaultRule();
-  repairDealDiscountPercents();
+  repairFabricatedDiscounts();
   await initializeSampleDeals();
   scheduler.init();
   console.log('✅ Deferred init (admin seed, scheduler) finished');
