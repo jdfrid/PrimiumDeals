@@ -130,6 +130,8 @@ export function mapAffiliateProduct(product, { minDiscount = 0, trackingId = 'de
     categoryId: String(product.second_level_category_id || product.first_level_category_id || ''),
     categoryName: product.second_level_category_name || product.first_level_category_name || '',
     sellerName: product.shop_name || product.store_name || product.shop_title || '',
+    shopId: String(product.shop_id || ''),
+    shopUrl: product.shop_url || '',
     official: aliExpressOfficialFlag(product),
     trackingId
   };
@@ -203,7 +205,7 @@ class AliExpressService {
     return data;
   }
 
-  async searchProducts({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', pages = 2 } = {}) {
+  async searchProducts({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', pages = 2, stats = null } = {}) {
     if (!this.isConfigured()) return [];
     const pageCount = Math.min(2, Math.max(1, Number(pages) || 2));
     const mapped = [];
@@ -211,7 +213,7 @@ class AliExpressService {
     for (let page = 1; page <= pageCount; page++) {
       let batch = [];
       try {
-        batch = await this.searchProductsPage({ keywords, minPrice, maxPrice, minDiscount, categoryIds, sort, page });
+        batch = await this.searchProductsPage({ keywords, minPrice, maxPrice, minDiscount, categoryIds, sort, page, stats });
       } catch (error) {
         if (page === 1) throw error;
         console.warn(`⚠️ AliExpress page ${page} skipped:`, error.message);
@@ -228,7 +230,7 @@ class AliExpressService {
     return mapped;
   }
 
-  async searchProductsPage({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', page = 1 } = {}) {
+  async searchProductsPage({ keywords, minPrice = 0, maxPrice = 0, minDiscount = 0, categoryIds = '', sort = '', page = 1, stats = null } = {}) {
     const allowedSort = new Set(['LAST_VOLUME_DESC', 'LAST_VOLUME_ASC', 'SALE_PRICE_ASC', 'SALE_PRICE_DESC']);
     const business = {
       keywords,
@@ -247,10 +249,22 @@ class AliExpressService {
 
     const data = await this.call('aliexpress.affiliate.product.query', business);
     const products = extractAffiliateProducts(data);
+    if (stats) {
+      stats.apiRows = (stats.apiRows || 0) + products.length;
+      stats.shops = stats.shops || new Map();
+      for (const product of products) {
+        const shop = String(product.shop_name || product.store_name || '').replace(/\s+/g, ' ').trim() || '(none)';
+        const key = `${shop} [${product.shop_id || ''}]`;
+        stats.shops.set(key, (stats.shops.get(key) || 0) + 1);
+      }
+    }
     const mapped = [];
     for (const product of products) {
       const item = mapAffiliateProduct(product, { minDiscount, trackingId: this.trackingId });
-      if (!item) continue;
+      if (!item) {
+        if (stats) stats.unpricedOrLowDiscount = (stats.unpricedOrLowDiscount || 0) + 1;
+        continue;
+      }
       if (item.needsAffiliateLink) {
         try {
           const link = await this.generateLink(item.detailUrl);
