@@ -8,6 +8,7 @@ import BrandPage from './pages/BrandPage';
 import LandingPage from './pages/LandingPage';
 import ContactPage from './pages/ContactPage';
 import TermsPage from './pages/TermsPage';
+import PrivacyPage from './pages/PrivacyPage';
 import HowItWorksPage from './pages/HowItWorksPage';
 import ShareChargeApp from './pages/ShareChargeApp';
 
@@ -32,6 +33,7 @@ function App() {
         <Route path="designer-bags-sale" element={<LandingPage />} />
         <Route path="contact" element={<ContactPage />} />
         <Route path="terms" element={<TermsPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route path="how-it-works" element={<HowItWorksPage />} />
         <Route path="about" element={<HowItWorksPage />} />
       </Route>

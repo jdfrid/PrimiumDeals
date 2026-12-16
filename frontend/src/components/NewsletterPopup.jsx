@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Mail, Gift, Bell, Check } from 'lucide-react';
 import api from '../services/api';
+import { trackSignUp } from '../utils/analytics';
 
 export default function NewsletterPopup() {
   const [isOpen, setIsOpen] = useState(false);
@@ -10,29 +11,30 @@ export default function NewsletterPopup() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    // Check if user has already seen/dismissed the popup
     const dismissed = localStorage.getItem('newsletter_dismissed');
     const subscribed = localStorage.getItem('newsletter_subscribed');
-    
     if (dismissed || subscribed) return;
-    
-    // Show popup after 15 seconds or 30% scroll
-    const timer = setTimeout(() => {
+
+    const mobile = window.matchMedia('(max-width: 767px)').matches;
+    const views = Number(sessionStorage.getItem('nl_page_views') || '0') + 1;
+    sessionStorage.setItem('nl_page_views', String(views));
+    if (mobile && views < 2) return;
+
+    let opened = false;
+    const open = () => {
+      if (opened) return;
+      opened = true;
       setIsOpen(true);
-    }, 15000);
-    
-    const handleScroll = () => {
-      const scrollPercent = (window.scrollY / (document.body.scrollHeight - window.innerHeight)) * 100;
-      if (scrollPercent > 30 && !isOpen) {
-        setIsOpen(true);
-      }
     };
-    
-    window.addEventListener('scroll', handleScroll);
-    
+    const timer = setTimeout(open, mobile ? 45000 : 20000);
+    const onExit = (event) => {
+      if (mobile || event.clientY > 0) return;
+      open();
+    };
+    document.addEventListener('mouseout', onExit);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('mouseout', onExit);
     };
   }, []);
 
@@ -66,12 +68,7 @@ export default function NewsletterPopup() {
         localStorage.setItem('newsletter_subscribed', 'true');
         
         // GA4: Track subscription
-        if (typeof window.gtag === 'function') {
-          window.gtag('event', 'subscribe', {
-            method: 'popup',
-            email_domain: email.split('@')[1]
-          });
-        }
+        trackSignUp('popup');
         
         // Close after 3 seconds
         setTimeout(() => {
@@ -88,8 +85,17 @@ export default function NewsletterPopup() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-slideUp">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn"
+      onClick={handleClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-slideUp"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="newsletter-popup-title"
+      >
         {/* Header with gradient */}
         <div className="bg-gradient-to-r from-orange-500 to-red-500 p-6 text-white relative">
           <button 
@@ -104,7 +110,7 @@ export default function NewsletterPopup() {
               <Gift size={24} />
             </div>
             <div>
-              <h2 className="text-xl font-bold">Get Exclusive Deals!</h2>
+              <h2 id="newsletter-popup-title" className="text-xl font-bold">Get deal alerts</h2>
               <p className="text-white/80 text-sm">Join 10,000+ smart shoppers</p>
             </div>
           </div>
