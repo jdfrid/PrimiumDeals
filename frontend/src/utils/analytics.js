@@ -138,6 +138,7 @@ export function trackOutboundDealClick(deal = {}) {
   gtagEvent('click_out', {
     deal_id: deal.id != null ? String(deal.id) : undefined,
     item_id: deal.id != null ? String(deal.id) : undefined,
+    source: deal.source || 'ebay',
     item_brand: deal.category_name || deal.source || 'ebay',
     price: Number.isFinite(price) ? price : undefined,
     value: Number.isFinite(price) ? price : undefined,
@@ -155,7 +156,8 @@ export function trackDealClick(deal) {
     item_id: deal.id?.toString(),
     item_name: deal.title?.substring(0, 100),
     item_category: deal.category_name || 'Uncategorized',
-    item_brand: deal.source || 'ebay',
+    source: deal.source || 'ebay',
+    item_brand: deal.category_name || deal.source || 'ebay',
     price: deal.current_price,
     discount: deal.discount_percent,
     value: deal.current_price,

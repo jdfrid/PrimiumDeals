@@ -429,7 +429,8 @@ export async function initDatabase() {
   // Initialize default providers
   const defaultProviders = [
     { id: 'ebay', name: 'eBay', enabled: true },
-    { id: 'banggood', name: 'Banggood', enabled: false }
+    { id: 'banggood', name: 'Banggood', enabled: false },
+    { id: 'aliexpress', name: 'AliExpress', enabled: true }
   ];
   for (const provider of defaultProviders) {
     const existing = db.exec(`SELECT id FROM providers WHERE id = '${provider.id}'`);

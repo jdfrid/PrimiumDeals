@@ -103,7 +103,7 @@ export default function DealPreview({ deal, loading, error, className = '', foot
         )}
 
         <p className="text-sm text-gray-500 leading-relaxed border-t border-gray-100 pt-4">
-          This item is sold and fulfilled by the marketplace seller ({deal.source === 'banggood' ? 'Banggood' : 'eBay'}).
+          This item is sold and fulfilled by the marketplace seller ({deal.source === 'banggood' ? 'Banggood' : deal.source === 'aliexpress' ? 'AliExpress' : 'eBay'}).
           We link out for convenience; pricing and availability are determined by the seller.
         </p>
       </div>

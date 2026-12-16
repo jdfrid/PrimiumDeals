@@ -3,6 +3,7 @@ import socialAutomation from './socialAutomation.js';
 import { prepare, saveDatabase, getDb } from '../config/database.js';
 import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
+import aliexpressService from './aliexpressService.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
 import { applyCatalogCuration, brandsForSetting, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
 
@@ -93,6 +94,9 @@ class Scheduler {
       const ebayEnabled = ebayService.isConfigured();
       const banggoodProvider = prepare('SELECT enabled FROM providers WHERE id = ?').get('banggood');
       const banggoodEnabled = banggoodProvider?.enabled && process.env.BANGGOOD_APP_KEY;
+      const aliexpressProvider = prepare('SELECT enabled FROM providers WHERE id = ?').get('aliexpress');
+      const aliexpressAllowed = !aliexpressProvider || Number(aliexpressProvider.enabled) === 1;
+      const aliexpressEnabled = aliexpressService.isConfigured() && aliexpressAllowed;
 
       // === EBAY SEARCH ===
       if (ebayEnabled) {
@@ -169,15 +173,44 @@ class Scheduler {
         }
       }
 
-      if (!ebayEnabled && !banggoodEnabled) {
-        throw new Error('No product sources configured. Please configure eBay or Banggood API credentials.');
+      if (aliexpressEnabled) {
+        console.log(`🌏 AliExpress search for ${keywords.length} keyword(s), tracking id ${aliexpressService.trackingId}`);
+        for (const keyword of keywords) {
+          try {
+            const items = await aliexpressService.searchProducts({
+              keywords: keyword,
+              minPrice: ruleMinPrice,
+              maxPrice: ruleMaxPrice,
+              minDiscount: ruleMinDiscount,
+              limit: 20
+            });
+            for (const item of items) {
+              const uniqueKey = `aliexpress_${item.sourceItemId}`;
+              if (!seenIds.has(uniqueKey)) {
+                seenIds.add(uniqueKey);
+                allItems.push(item);
+              }
+            }
+            console.log(`  ✓ AliExpress: ${items.length} items for "${keyword}"`);
+            await new Promise((resolve) => setTimeout(resolve, 400));
+          } catch (err) {
+            console.error(`  ✗ AliExpress error "${keyword}":`, err.message);
+            searchErrors.push(`AliExpress "${keyword}": ${err.message}`);
+          }
+        }
+      } else if (!aliexpressService.isConfigured()) {
+        console.log('🌏 AliExpress skipped (ALIEXPRESS_APP_KEY / ALIEXPRESS_APP_SECRET not set)');
+      }
+
+      if (!ebayEnabled && !banggoodEnabled && !aliexpressEnabled) {
+        throw new Error('No product sources configured. Set eBay or AliExpress API credentials.');
       }
 
       console.log(`📦 Total unique items from all sources: ${allItems.length}`);
       itemsFound = allItems.length;
 
-      if (ebayEnabled && itemsFound === 0 && searchErrors.length > 0) {
-        errorMessage = `eBay search failed (${searchErrors.length} keyword(s)): ${searchErrors.slice(0, 2).join('; ')}`;
+      if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
+        errorMessage = searchErrors.slice(0, 2).join('; ');
       }
 
       // Process items from all sources
@@ -189,9 +222,13 @@ class Scheduler {
             console.warn('Skipping item without id:', item.title?.slice(0, 60));
             continue;
           }
-          item.imageUrl = upgradeEbayImageUrl(item.imageUrl);
+          if (source === 'ebay') item.imageUrl = upgradeEbayImageUrl(item.imageUrl);
           const itemUrl =
-            source === 'ebay' ? ebayService.getAffiliateUrl(item.ebayItemId, item.ebayUrl) : banggoodService.getAffiliateUrl(item.productUrl);
+            source === 'ebay'
+              ? ebayService.getAffiliateUrl(item.ebayItemId, item.ebayUrl)
+              : source === 'aliexpress'
+                ? (item.affiliateUrl || item.ebayUrl)
+                : banggoodService.getAffiliateUrl(item.productUrl);
 
           let dbCategoryId = null;
           if (item.categoryName) {
@@ -253,7 +290,7 @@ class Scheduler {
                 // Insert new item
                 const insertResult = prepare(
                   'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                ).run(source === 'ebay' ? itemId : '', itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
+                ).run(itemId, itemId, source, item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId);
                 itemsAdded++;
                 if (insertResult.lastInsertRowid) {
                   newDealIds.push(Number(insertResult.lastInsertRowid));

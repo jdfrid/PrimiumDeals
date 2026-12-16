@@ -87,6 +87,11 @@ EBAY_CERT_ID=
 EBAY_CAMPAIGN_ID=
 EBAY_TOKEN=
 
+# AliExpress Affiliates API (optional). Leave unset and eBay keeps working.
+ALIEXPRESS_APP_KEY=
+ALIEXPRESS_APP_SECRET=
+ALIEXPRESS_TRACKING_ID=default
+
 # First admin only (used when the database has no admin user)
 ADMIN_EMAIL=
 ADMIN_PASSWORD=
@@ -108,6 +113,9 @@ Set these on the web service (see `render.yaml`). Values marked required must be
 | `DATA_DIR` | recommended | Persistent disk path so `deals.db` survives redeploys |
 | `TELEGRAM_BOT_TOKEN` | no | Telegram auto-post |
 | `TELEGRAM_CHANNEL_ID` | no | Default Telegram channel |
+| `ALIEXPRESS_APP_KEY` | no | AliExpress Open Platform app key. Imports are skipped when this or the secret is missing |
+| `ALIEXPRESS_APP_SECRET` | no | AliExpress app secret. Never commit it |
+| `ALIEXPRESS_TRACKING_ID` | no | Affiliate tracking id. Defaults to `default` |
 
 Rotate any credential that was previously committed to this repository, then update the Render values. This app does not reset an existing admin password on startup.
 
