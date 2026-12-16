@@ -14,8 +14,8 @@ export const login = async (req, res) => {
     const user = prepare('SELECT * FROM users WHERE email = ?').get(email);
     
     if (!user) {
-      console.log(`❌ User not found: ${email}`);
-      return res.status(401).json({ error: 'User not found. Try resetting admin at /api/auth/reset-admin' });
+      console.log(`❌ Login failed for: ${email}`);
+      return res.status(401).json({ error: 'Invalid email or password' });
     }
     
     console.log(`✅ User found: ${user.email}, role: ${user.role}`);
@@ -23,7 +23,7 @@ export const login = async (req, res) => {
     const validPassword = await bcrypt.compare(password, user.password);
     if (!validPassword) {
       console.log(`❌ Invalid password for: ${email}`);
-      return res.status(401).json({ error: 'Invalid password' });
+      return res.status(401).json({ error: 'Invalid email or password' });
     }
     
     console.log(`✅ Password valid for: ${email}`);

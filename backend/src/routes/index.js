@@ -66,79 +66,12 @@ router.post('/auth/verify-2fa', authController.verifyTwoFactor);
 router.post('/auth/resend-2fa', authController.resendTwoFactorCode);
 router.get('/auth/2fa-status', authController.getTwoFactorStatus);
 
-// Reset admin password (GET for easy access)
-router.get('/auth/reset-admin', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    const email = 'jdfrid@gmail.com';
-    const password = '12345678';
-    const hashedPassword = await bcrypt.default.hash(password, 10);
-    
-    console.log('🔐 Resetting admin...');
-    
-    // Delete ALL existing admins
-    const deleteResult = prepare('DELETE FROM users WHERE role = ?').run('admin');
-    console.log(`Deleted ${deleteResult.changes} existing admins`);
-    
-    // Create new admin
-    const insertResult = prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(
-      email, hashedPassword, 'Administrator', 'admin'
-    );
-    console.log(`Created admin with ID: ${insertResult.lastInsertRowid}`);
-    
-    // Verify it was created
-    const user = prepare('SELECT id, email, role FROM users WHERE email = ?').get(email);
-    console.log('Admin user:', user);
-    
-    res.json({ 
-      success: true,
-      message: 'Admin created!', 
-      email,
-      password,
-      userId: user?.id,
-      loginUrl: '/admin'
-    });
-  } catch (error) {
-    console.error('Reset admin error:', error);
-    res.status(500).json({ error: 'Failed to reset admin: ' + error.message });
-  }
-});
-
-// Debug: Check users in database
-router.get('/auth/check-users', (req, res) => {
-  try {
-    const users = prepare('SELECT id, email, name, role FROM users').all();
-    res.json({ count: users.length, users });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Also support POST
-router.post('/auth/reset-admin', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    const email = 'jdfrid@gmail.com';
-    const password = '12345678';
-    const hashedPassword = await bcrypt.default.hash(password, 10);
-    
-    prepare('DELETE FROM users WHERE role = ?').run('admin');
-    prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(
-      email, hashedPassword, 'Administrator', 'admin'
-    );
-    
-    res.json({ success: true, message: 'Admin created!', email, password });
-  } catch (error) {
-    console.error('Reset admin error:', error);
-    res.status(500).json({ error: 'Failed to reset admin: ' + error.message });
-  }
-});
 router.get('/public/deals', dealsController.getPublicDeals);
 router.get('/public/deals/:id', dealsController.getPublicDealById);
 router.get('/public/categories', categoriesController.getPublicCategories);
 
 // Clear all deals to refresh with correct URLs
-router.get('/debug/clear-deals', authenticateToken, (req, res) => {
+router.get('/debug/clear-deals', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     prepare('DELETE FROM social_posts').run();
     const result = prepare('DELETE FROM deals').run();
@@ -271,7 +204,7 @@ router.get('/admin/earnings/status', authenticateToken, async (req, res) => {
     const { default: epnService } = await import('../services/epnService.js');
     res.json({ 
       configured: epnService.isConfigured(),
-      accountSid: process.env.EPN_ACCOUNT_SID ? `✓ Set (${process.env.EPN_ACCOUNT_SID.substring(0,8)}...)` : '✗ Missing',
+      accountSid: process.env.EPN_ACCOUNT_SID ? '✓ Set' : '✗ Missing',
       authToken: process.env.EPN_AUTH_TOKEN ? '✓ Set' : '✗ Missing'
     });
   } catch (error) {
@@ -369,7 +302,7 @@ router.get('/admin/earnings/test', authenticateToken, async (req, res) => {
     const testUrl = `https://api.partner.ebay.com/Mediapartners/${accountSid}/Reports/ebay_partner_transaction_detail.json?STATUS=ALL&START_DATE=${monthAgo}&END_DATE=${today}&date_type=update_date`;
     const basicAuth = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
     
-    console.log('🔍 Testing EPN API:', testUrl);
+    console.log('🔍 Testing EPN API');
     
     const response = await fetch(testUrl, {
       headers: { 
@@ -379,12 +312,11 @@ router.get('/admin/earnings/test', authenticateToken, async (req, res) => {
     });
     
     const responseText = await response.text();
-    console.log('📊 EPN Response:', response.status, responseText.substring(0, 500));
+    console.log('📊 EPN Response status:', response.status);
     
     res.json({
       status: response.status,
       statusText: response.statusText,
-      url: testUrl,
       response: responseText.substring(0, 2000),
       success: response.ok
     });
@@ -777,64 +709,6 @@ router.get('/deals/inactive-count', authenticateToken, requireRole('admin'), (re
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
-  }
-});
-
-// Debug Banggood API
-router.get('/debug/banggood-test', async (req, res) => {
-  try {
-    const banggoodService = (await import('../services/banggoodService.js')).default;
-    
-    // Get credentials
-    const appKey = banggoodService.appKey;
-    const appSecret = banggoodService.appSecret;
-    
-    res.json({
-      configured: !!(appKey && appSecret),
-      appKey: appKey ? appKey.substring(0, 5) + '...' : 'NOT SET',
-      appSecretSet: !!appSecret,
-      message: appKey && appSecret ? 'Credentials configured, testing API...' : 'Missing credentials'
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Debug Banggood search with detailed logging
-router.get('/debug/banggood-search', async (req, res) => {
-  try {
-    const { keyword = 'phone' } = req.query;
-    const banggoodService = (await import('../services/banggoodService.js')).default;
-    
-    // Try to get token first
-    let tokenResult = null;
-    let tokenError = null;
-    try {
-      const token = await banggoodService.getAccessToken();
-      tokenResult = token ? 'Got token: ' + token.substring(0, 10) + '...' : 'No token';
-    } catch (e) {
-      tokenError = e.message;
-    }
-    
-    // Try search
-    let searchResults = [];
-    let searchError = null;
-    try {
-      searchResults = await banggoodService.searchProducts({ keywords: keyword, limit: 5 });
-    } catch (e) {
-      searchError = e.message;
-    }
-    
-    res.json({
-      keyword,
-      tokenResult,
-      tokenError,
-      searchError,
-      resultsCount: searchResults.length,
-      results: searchResults.slice(0, 3)
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message, stack: error.stack });
   }
 });
 
@@ -2188,115 +2062,6 @@ router.get('/seo/page-data', (req, res) => {
     }
 
     res.json(meta);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Clear eBay cache (useful for testing) - public for debugging
-router.get('/debug/clear-cache', async (req, res) => {
-  try {
-    const ebayService = (await import('../services/ebayService.js')).default;
-    ebayService.clearCache();
-    res.json({ success: true, message: 'eBay cache cleared' });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Test eBay search with specific parameters - public for debugging
-router.get('/debug/test-ebay-search', async (req, res) => {
-  try {
-    const ebayService = (await import('../services/ebayService.js')).default;
-    const { keyword = 'Rolex', categories = '', minPrice = 0, maxPrice = 5000, minDiscount = 20 } = req.query;
-    
-    const categoryIds = categories ? categories.split(',').map(c => c.trim()).filter(c => c) : [];
-    
-    console.log(`\n🧪 TEST SEARCH: "${keyword}"`);
-    console.log(`📂 Categories: ${categoryIds.length > 0 ? categoryIds.join(', ') : 'All'}`);
-    
-    const items = await ebayService.searchItems({
-      keywords: keyword,
-      categoryIds: categoryIds,
-      minPrice: parseFloat(minPrice),
-      maxPrice: parseFloat(maxPrice),
-      minDiscount: parseFloat(minDiscount),
-      limit: 50
-    });
-    
-    res.json({
-      keyword,
-      categories: categoryIds,
-      filters: { minPrice, maxPrice, minDiscount },
-      resultsCount: items.length,
-      sampleItems: items.slice(0, 5).map(i => ({
-        title: i.title?.substring(0, 60),
-        price: i.currentPrice,
-        discount: i.discountPercent,
-        category: i.categoryName
-      }))
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Database status check
-router.get('/debug/db-status', (req, res) => {
-  try {
-    const deals = prepare('SELECT COUNT(*) as count FROM deals').get();
-    const activeDeals = prepare('SELECT COUNT(*) as count FROM deals WHERE is_active = 1').get();
-    const categories = prepare('SELECT COUNT(*) as count FROM categories').get();
-    const sampleDeals = prepare('SELECT id, title, ebay_item_id, ebay_url, discount_percent FROM deals LIMIT 5').all();
-    
-    res.json({
-      totalDeals: deals.count,
-      activeDeals: activeDeals.count,
-      categories: categories.count,
-      sampleDeals
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// API Debug - see all rules and logs (public for debugging)
-router.get('/debug/api-usage', (req, res) => {
-  try {
-    const rules = prepare('SELECT id, name, schedule_cron, is_active, last_run FROM query_rules').all();
-    const logsToday = prepare("SELECT COUNT(*) as count FROM query_logs WHERE date(created_at) = date('now')").get();
-    const logsTotal = prepare("SELECT COUNT(*) as count FROM query_logs").get();
-    const recentLogs = prepare(`
-      SELECT l.created_at, l.status, l.items_found, l.items_added, l.error_message, r.name as rule_name 
-      FROM query_logs l 
-      LEFT JOIN query_rules r ON l.rule_id = r.id 
-      ORDER BY l.created_at DESC 
-      LIMIT 50
-    `).all();
-    
-    // Calculate expected daily API calls
-    let expectedDailyCalls = 0;
-    for (const rule of rules) {
-      if (rule.is_active) {
-        const cron = rule.schedule_cron;
-        if (cron === '0 * * * *') expectedDailyCalls += 24; // Every hour
-        else if (cron === '0 */6 * * *') expectedDailyCalls += 4; // Every 6 hours
-        else if (cron === '0 */12 * * *') expectedDailyCalls += 2; // Every 12 hours
-        else expectedDailyCalls += 1; // Daily or other
-      }
-    }
-    
-    res.json({
-      summary: {
-        apiCallsToday: logsToday.count,
-        totalApiCallsEver: logsTotal.count,
-        activeRules: rules.filter(r => r.is_active).length,
-        expectedDailyCalls,
-        ebayDailyLimit: 5000
-      },
-      rules,
-      recentLogs
-    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

@@ -137,26 +137,28 @@ export const getPublicDeals = (req, res) => {
   
   const { count } = prepare(countSql).get(...params);
 
+  // Seed is interpolated into ORDER BY, so it must be an integer.
+  const parsedSeed = Number.parseInt(seed, 10);
+  const randomSeed = Number.isFinite(parsedSeed)
+    ? Math.abs(parsedSeed) % 1000000
+    : Math.floor(Math.random() * 1000000);
+
   // Default to random to mix sources together
   switch (sort) {
     case 'price_asc': sql += ' ORDER BY d.current_price ASC'; break;
     case 'price_desc': sql += ' ORDER BY d.current_price DESC'; break;
     case 'newest': sql += ' ORDER BY d.created_at DESC'; break;
     case 'discount': sql += ' ORDER BY d.discount_percent DESC, d.id DESC'; break;
-    case 'random': 
+    case 'random':
     default:
-      // Use a seeded random based on deal ID for consistent pagination
-      // This mixes eBay and Banggood products randomly
-      const randomSeed = seed || Math.floor(Math.random() * 1000000);
-      sql += ` ORDER BY (d.id * ${randomSeed}) % 997`; 
+      sql += ` ORDER BY (d.id * ${randomSeed}) % 997`;
       break;
   }
   sql += ' LIMIT ? OFFSET ?';
   params.push(parseInt(limit), offset);
   const deals = prepare(sql).all(...params);
 
-  // Generate a seed for random sorting if not provided
-  const responseSeed = (sort === 'random' || !sort) ? (seed || Math.floor(Math.random() * 1000000)) : undefined;
+  const responseSeed = (sort === 'random' || !sort) ? randomSeed : undefined;
 
   res.json({ 
     deals, 

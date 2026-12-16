@@ -23,8 +23,10 @@ class EbayService {
     this.oauthScope =
       (process.env.EBAY_OAUTH_SCOPE || 'https://api.ebay.com/oauth/api_scope').trim();
     
-    // Clean expired cache entries every 10 minutes
-    setInterval(() => this.cleanExpiredCache(), 10 * 60 * 1000);
+    // Clean expired cache entries every 10 minutes. unref so the timer
+    // does not keep the process alive after the server closes.
+    const cacheTimer = setInterval(() => this.cleanExpiredCache(), 10 * 60 * 1000);
+    if (typeof cacheTimer.unref === 'function') cacheTimer.unref();
   }
 
   /** Both Client ID + Client Secret must be set for Browse API OAuth */

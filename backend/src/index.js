@@ -42,6 +42,7 @@ console.log(`📂 Data directory: ${dataDir}`);
 
 import { initDatabase, prepare, getDb, saveDatabase } from './config/database.js';
 import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js';
+import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 
@@ -52,6 +53,9 @@ app.use(cors());
 app.use(express.json());
 // Register API before static so POST /api/* never hits the SPA or a stray file under dist/.
 app.use('/api', routes);
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
 
 const distDir = path.join(__dirname, '../../frontend/dist');
 
@@ -74,20 +78,23 @@ app.get('*', (req, res) => {
 });
 
 async function initializeAdmin() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'jdfrid@gmail.com';
-  const defaultPassword = '12345678';
-  
-  // Check if admin exists
-  const existingAdmin = prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
-  if (!existingAdmin) {
-    // Only create admin if doesn't exist
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-    prepare('INSERT INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run(adminEmail, hashedPassword, 'Administrator', 'admin');
-    console.log(`✅ Admin user created: ${adminEmail} (default password: ${defaultPassword})`);
-  } else {
-    // Admin exists - DON'T reset password on every restart!
-    console.log(`✅ Admin user exists: ${adminEmail}`);
+  const result = await bootstrapInitialAdmin({
+    prepare,
+    hash: (password) => bcrypt.hash(password, 10)
+  });
+  if (result.created) {
+    console.log(`✅ Initial admin created for ${result.email}`);
+    return;
   }
+  if (result.reason === 'admin_exists') {
+    console.log('✅ Admin user already exists');
+    return;
+  }
+  if (result.reason === 'password_too_short') {
+    console.warn('⚠️ ADMIN_PASSWORD must be at least 8 characters. No admin was created.');
+    return;
+  }
+  console.warn('⚠️ No admin user exists. Set ADMIN_EMAIL and ADMIN_PASSWORD to create the first admin. No default account was created.');
 }
 
 function initializeCategories() {

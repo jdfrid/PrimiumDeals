@@ -378,7 +378,7 @@ export async function initDatabase() {
 
   // Initialize default settings if not exist
   const defaultSettings = [
-    ['contact_email', 'jdfrid@gmail.com'],
+    ['contact_email', ''],
     ['site_name', 'Premium Deals'],
     ['min_discount_display', '10'],
     ['deals_per_page', '50'],
