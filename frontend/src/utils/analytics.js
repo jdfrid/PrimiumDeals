@@ -3,6 +3,8 @@
  * Handles GA4, Google Ads conversions, UTM tracking, and remarketing
  */
 
+import { inferBrandName } from '../data/catalog.js';
+
 // Store UTM parameters for the session
 let utmParams = null;
 
@@ -122,28 +124,63 @@ export function trackConversion(conversionType, data = {}) {
 }
 
 /**
- * Track deal click (click_out conversion)
+ * Params for the GA4 click_out key event.
+ * deal_id, source, brand, category, value, and currency.
  */
-function gtagEvent(name, params) {
-  if (typeof window.gtag !== 'function') return;
-  window.gtag('event', name, {
-    ...params,
-    transport_type: 'beacon'
-  });
+export function outboundClickParams(deal = {}) {
+  const price = Number(deal.current_price ?? deal.value);
+  const brand = deal.brand || deal.item_brand || inferBrandName(deal.title) || undefined;
+  const category = deal.category || deal.category_name || undefined;
+  const params = {
+    deal_id: deal.id != null ? String(deal.id) : undefined,
+    source: deal.source || 'ebay',
+    brand,
+    category,
+    currency: deal.currency || 'USD'
+  };
+  if (Number.isFinite(price)) params.value = price;
+  return params;
 }
 
-/** Outbound handoff to the seller. Mark click_out as a GA4 key event. */
-export function trackOutboundDealClick(deal = {}) {
-  const price = Number(deal.current_price);
-  gtagEvent('click_out', {
-    deal_id: deal.id != null ? String(deal.id) : undefined,
-    item_id: deal.id != null ? String(deal.id) : undefined,
-    source: deal.source || 'ebay',
-    item_brand: deal.category_name || deal.source || 'ebay',
-    price: Number.isFinite(price) ? price : undefined,
-    value: Number.isFinite(price) ? price : undefined,
-    currency: deal.currency || 'USD'
+/**
+ * Outbound handoff to eBay, AliExpress, or another marketplace.
+ * Beacon keeps the hit if the page unloads. Same-tab navigations also wait
+ * for event_callback, then leave after a short timeout if GA4 never answers.
+ */
+export function trackOutboundDealClick(deal = {}, options = {}) {
+  const params = outboundClickParams({
+    ...deal,
+    brand: options.brand || deal.brand,
+    category: options.category || deal.category || deal.category_name
   });
+  const payload = { ...params, transport_type: 'beacon' };
+  const sameTab = Boolean(options.sameTab && options.href);
+  const leave = () => {
+    if (options.href) window.location.assign(options.href);
+  };
+
+  if (typeof window.gtag !== 'function') {
+    if (sameTab) leave();
+    return;
+  }
+
+  if (sameTab) {
+    let left = false;
+    const go = () => {
+      if (left) return;
+      left = true;
+      leave();
+    };
+    window.gtag('event', 'click_out', {
+      ...payload,
+      event_callback: go,
+      event_timeout: 1000
+    });
+    window.setTimeout(go, 1000);
+    return;
+  }
+
+  window.gtag('event', 'click_out', payload);
 }
 
 /** Newsletter signup. Mark sign_up as a GA4 key event. */
@@ -151,32 +188,16 @@ export function trackSignUp(method = 'newsletter') {
   gtagEvent('sign_up', { method });
 }
 
-export function trackDealClick(deal) {
-  trackConversion('click_out', {
-    item_id: deal.id?.toString(),
-    item_name: deal.title?.substring(0, 100),
-    item_category: deal.category_name || 'Uncategorized',
-    source: deal.source || 'ebay',
-    item_brand: deal.category_name || deal.source || 'ebay',
-    price: deal.current_price,
-    discount: deal.discount_percent,
-    value: deal.current_price,
-    currency: 'USD'
+export function trackDealClick(deal, options) {
+  trackOutboundDealClick(deal, options);
+}
+
+function gtagEvent(name, params) {
+  if (typeof window.gtag !== 'function') return;
+  window.gtag('event', name, {
+    ...params,
+    transport_type: 'beacon'
   });
-  
-  // Also send e-commerce select_item event
-  if (typeof window.gtag === 'function') {
-    window.gtag('event', 'select_item', {
-      item_list_name: 'Deals',
-      items: [{
-        item_id: deal.id?.toString(),
-        item_name: deal.title?.substring(0, 100),
-        item_category: deal.category_name,
-        price: deal.current_price,
-        discount: deal.discount_percent
-      }]
-    });
-  }
 }
 
 /**

@@ -1,8 +1,30 @@
 import fs from 'fs';
 import path from 'path';
+import { brandFromTitle } from './catalogDiversity.js';
+import { brandsForSetting } from './dealCuration.js';
+import {
+  brandBySlug,
+  brandDirectory,
+  brandNames,
+  brandsWithDeals,
+  categoriesWithDeals,
+  categoryBySlug,
+  dealInCategory,
+  dealsForBrand,
+  landingCategory,
+  lastmodStamp,
+  loadDealById,
+  loadPublicDeals,
+  newestStamp,
+  renderRss,
+  renderStorefrontSnapshot,
+  selectSnapshotDeals,
+  sellerNameForSource
+} from './storefrontContent.js';
 
 export const CANONICAL_ORIGIN = 'https://dealsluxy.com';
 export const OG_IMAGE = `${CANONICAL_ORIGIN}/og-image.jpg`;
+const SNIPPET_TTL_MS = 8 * 60 * 1000;
 
 const ALTERNATE_HOSTS = new Set([
   'deals-a.com',
@@ -11,40 +33,20 @@ const ALTERNATE_HOSTS = new Set([
   'primiumdeals.onrender.com'
 ]);
 
-const BRANDS = {
-  rolex: 'Rolex',
-  'louis-vuitton': 'Louis Vuitton',
-  gucci: 'Gucci',
-  omega: 'Omega',
-  prada: 'Prada',
-  chanel: 'Chanel',
-  cartier: 'Cartier',
-  hermes: 'Hermès',
-  'tag-heuer': 'TAG Heuer',
-  balenciaga: 'Balenciaga'
-};
-
-const CATEGORIES = {
-  watches: 'Luxury watches',
-  handbags: 'Designer handbags',
-  jewelry: 'Fine jewelry',
-  sunglasses: 'Designer sunglasses',
-  shoes: 'Designer shoes',
-  accessories: 'Luxury accessories',
-  fragrances: 'Designer fragrances'
-};
-
 const LANDINGS = {
   '/designer-sale': {
     title: 'Designer Sale | DealsLuxy',
+    heading: 'Designer Sale',
     description: 'Recognized luxury brands. A discount is shown only when the seller published an original price.'
   },
   '/luxury-watches-sale': {
     title: 'Luxury Watches | DealsLuxy',
+    heading: 'Luxury Watches',
     description: 'Rolex, Omega, TAG Heuer, and other recognized watchmakers. A discount is shown only when the seller published an original price.'
   },
   '/designer-bags-sale': {
     title: 'Designer Bags | DealsLuxy',
+    heading: 'Designer Bags',
     description: 'Louis Vuitton, Gucci, Prada, and other recognized houses. A discount is shown only when the seller published an original price.'
   }
 };
@@ -52,43 +54,76 @@ const LANDINGS = {
 const STATIC_PAGES = {
   '/': {
     title: 'DealsLuxy | Luxury Deals',
+    heading: 'Luxury Deals',
     description: 'Luxury brands and designer deals from verified sellers — watches, handbags, jewelry and more. A discount appears only when the seller published an original price.'
   },
   '/todays-deals': {
     title: "Today's Deals | DealsLuxy",
+    heading: "Today's Deals",
     description: 'Luxury deals added recently. Prices and discounts come from the seller listing.'
   },
   '/today': {
     title: "Today's Deals | DealsLuxy",
+    heading: "Today's Deals",
     description: 'Luxury deals added recently. Prices and discounts come from the seller listing.'
   },
   '/new': {
     title: 'New Deals | DealsLuxy',
+    heading: 'New Deals',
     description: 'Newly listed luxury deals. A discount appears only when the seller published an original price.'
   },
   '/contact': {
     title: 'Contact | DealsLuxy',
+    heading: 'Contact',
     description: 'Contact DealsLuxy about a listing, the newsletter, or this website.'
   },
   '/terms': {
     title: 'Terms of Service | DealsLuxy',
+    heading: 'Terms of Service',
     description: 'Terms for using DealsLuxy, an affiliate site that links to marketplace sellers.'
   },
   '/privacy': {
     title: 'Privacy Policy | DealsLuxy',
+    heading: 'Privacy Policy',
     description: 'How DealsLuxy uses analytics cookies, newsletter email, the contact form, and affiliate links.'
   },
   '/how-it-works': {
     title: 'How It Works | DealsLuxy',
+    heading: 'How It Works',
     description: 'How DealsLuxy finds luxury listings and when a discount is shown.'
   },
   '/about': {
     title: 'About DealsLuxy',
-    description: 'DealsLuxy lists luxury products from marketplace sellers and links out through the eBay Partner Network.'
+    heading: 'About DealsLuxy',
+    description: 'DealsLuxy lists luxury products from marketplace sellers and links out through affiliate programs.'
   }
 };
 
 const SITEMAP_CHUNK = 1000;
+const snippetCache = new Map();
+
+export function clearStorefrontCache() {
+  snippetCache.clear();
+}
+
+function remember(key, value) {
+  snippetCache.set(key, { at: Date.now(), value });
+  if (snippetCache.size > 400) {
+    const first = snippetCache.keys().next().value;
+    snippetCache.delete(first);
+  }
+  return value;
+}
+
+function recall(key) {
+  const hit = snippetCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > SNIPPET_TTL_MS) {
+    snippetCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -105,8 +140,8 @@ export function normalizePath(pathname) {
 }
 
 export function canonicalUrl(pathname) {
-  const path = normalizePath(pathname);
-  return path === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${path}`;
+  const pathName = normalizePath(pathname);
+  return pathName === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${pathName}`;
 }
 
 export function redirectAlternateHosts(req, res, next) {
@@ -127,11 +162,29 @@ function webPageJsonLd({ title, description, url }) {
   };
 }
 
+export function itemListJsonLd(deals, pageUrl) {
+  const items = (deals || []).filter((deal) => deal && deal.id != null).map((deal, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    name: deal.title,
+    url: canonicalUrl(`/deal/${deal.id}`)
+  }));
+  if (!items.length) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    url: pageUrl,
+    numberOfItems: items.length,
+    itemListElement: items
+  };
+}
+
 export function dealJsonLd(deal) {
   const current = Number(deal.current_price);
   const original = Number(deal.original_price);
   const discount = Number(deal.discount_percent) || 0;
   const currency = deal.currency || 'USD';
+  const brand = deal.brand || brandFromTitle(deal.title, brandNames()) || '';
   const offer = {
     '@type': 'Offer',
     url: canonicalUrl(`/deal/${deal.id}`),
@@ -140,7 +193,7 @@ export function dealJsonLd(deal) {
     availability: 'https://schema.org/InStock',
     seller: {
       '@type': 'Organization',
-      name: deal.source === 'banggood' ? 'Banggood' : 'eBay'
+      name: sellerNameForSource(deal.source)
     }
   };
   if (discount > 0 && Number.isFinite(original) && Number.isFinite(current) && original > current) {
@@ -160,76 +213,121 @@ export function dealJsonLd(deal) {
     name: deal.title,
     image: deal.image_url || undefined,
     description: deal.title,
+    brand: brand ? { '@type': 'Brand', name: brand } : undefined,
     offers: offer
   };
 }
 
+function listingRobots(context) {
+  if (!context) return 'index, follow';
+  if (context.indexable === false) return 'noindex, follow';
+  if (context.dealCount === 0) return 'noindex, follow';
+  return 'index, follow';
+}
+
+function withList(meta, deals) {
+  const list = itemListJsonLd(deals, meta.canonical);
+  return list ? { ...meta, jsonLd: [...(meta.jsonLd || []), list] } : meta;
+}
+
 /**
- * @returns {null | {title: string, description: string, canonical: string, robots?: string, image?: string, jsonLd: object[]}}
+ * @returns {null | {title: string, description: string, canonical: string, heading?: string, robots?: string, image?: string, jsonLd: object[]}}
  */
-export function resolveMeta(pathname, deal) {
-  const path = normalizePath(pathname);
-  if (path === '/app' || path.startsWith('/app/')) {
+export function resolveMeta(pathname, deal, context = null) {
+  const pathName = normalizePath(pathname);
+  const deals = context?.deals || [];
+  if (pathName === '/app' || pathName.startsWith('/app/')) {
     return {
       title: 'ShareCharge',
+      heading: 'ShareCharge',
       description: 'ShareCharge demo.',
-      canonical: canonicalUrl(path),
+      canonical: canonicalUrl(pathName),
       robots: 'noindex, nofollow',
       jsonLd: []
     };
   }
-  if (STATIC_PAGES[path]) {
-    const page = STATIC_PAGES[path];
+  if (pathName === '/today' || pathName === '/new') {
+    const page = STATIC_PAGES[pathName];
+    const canonical = canonicalUrl('/todays-deals');
+    return withList({
+      ...page,
+      canonical,
+      robots: 'noindex, follow',
+      jsonLd: [webPageJsonLd({ ...page, url: canonical })]
+    }, deals);
+  }
+  if (pathName === '/about') {
+    const page = STATIC_PAGES[pathName];
+    const canonical = canonicalUrl('/how-it-works');
     return {
       ...page,
-      canonical: canonicalUrl(path),
-      jsonLd: [webPageJsonLd({ ...page, url: canonicalUrl(path) })]
+      canonical,
+      robots: 'noindex, follow',
+      jsonLd: [webPageJsonLd({ ...page, url: canonical })]
     };
   }
-  if (LANDINGS[path]) {
-    const page = LANDINGS[path];
-    return {
+  if (STATIC_PAGES[pathName]) {
+    const page = STATIC_PAGES[pathName];
+    const meta = {
       ...page,
-      canonical: canonicalUrl(path),
-      jsonLd: [webPageJsonLd({ ...page, url: canonicalUrl(path) })]
+      canonical: canonicalUrl(pathName),
+      jsonLd: [webPageJsonLd({ ...page, url: canonicalUrl(pathName) })]
     };
+    if (pathName === '/' || pathName === '/todays-deals') return withList(meta, deals);
+    return meta;
   }
-  const dealMatch = path.match(/^\/deal\/(\d+)$/);
+  if (LANDINGS[pathName]) {
+    const page = LANDINGS[pathName];
+    return withList({
+      ...page,
+      canonical: canonicalUrl(pathName),
+      jsonLd: [webPageJsonLd({ ...page, url: canonicalUrl(pathName) })]
+    }, deals);
+  }
+  const dealMatch = pathName.match(/^\/deal\/(\d+)$/);
   if (dealMatch) {
     if (!deal || String(deal.id) !== dealMatch[1]) return null;
     const title = `${String(deal.title || 'Deal').slice(0, 80)} | DealsLuxy`;
     const description = `Current price ${deal.currency || 'USD'} ${deal.current_price}. Sold by the marketplace seller.`;
     return {
       title,
+      heading: deal.title,
       description,
-      canonical: canonicalUrl(path),
+      canonical: canonicalUrl(pathName),
       image: deal.image_url || OG_IMAGE,
       jsonLd: [dealJsonLd(deal)]
     };
   }
-  const brandMatch = path.match(/^\/brand\/([a-z0-9-]+)$/);
-  if (brandMatch && BRANDS[brandMatch[1]]) {
-    const name = BRANDS[brandMatch[1]];
-    const title = `${name} | DealsLuxy`;
-    const description = `${name} listings from marketplace sellers. A discount is shown only when the seller published an original price.`;
-    return {
+  const brandMatch = pathName.match(/^\/brand\/([a-z0-9-]+)$/);
+  if (brandMatch) {
+    const brand = brandBySlug(brandMatch[1]);
+    if (!brand) return null;
+    const title = `${brand.name} | DealsLuxy`;
+    const description = `${brand.name} listings from marketplace sellers. A discount is shown only when the seller published an original price.`;
+    const canonical = canonicalUrl(pathName);
+    return withList({
       title,
+      heading: brand.name,
       description,
-      canonical: canonicalUrl(path),
-      jsonLd: [webPageJsonLd({ title, description, url: canonicalUrl(path) })]
-    };
+      canonical,
+      robots: listingRobots(context),
+      jsonLd: [webPageJsonLd({ title, description, url: canonical })]
+    }, deals);
   }
-  const categoryMatch = path.match(/^\/category\/([a-z0-9-]+)$/);
-  if (categoryMatch && CATEGORIES[categoryMatch[1]]) {
-    const name = CATEGORIES[categoryMatch[1]];
-    const title = `${name} | DealsLuxy`;
-    const description = `${name} from recognized brands. A discount is shown only when the seller published an original price.`;
-    return {
+  const categoryMatch = pathName.match(/^\/category\/([a-z0-9-]+)$/);
+  if (categoryMatch) {
+    const category = categoryBySlug(categoryMatch[1]);
+    if (!category) return null;
+    const title = `${category.heading} | DealsLuxy`;
+    const canonical = canonicalUrl(pathName);
+    return withList({
       title,
-      description,
-      canonical: canonicalUrl(path),
-      jsonLd: [webPageJsonLd({ title, description, url: canonicalUrl(path) })]
-    };
+      heading: category.heading,
+      description: category.description,
+      canonical,
+      robots: listingRobots(context),
+      jsonLd: [webPageJsonLd({ title, description: category.description, url: canonical })]
+    }, deals);
   }
   return null;
 }
@@ -261,8 +359,19 @@ export function injectSeo(html, meta) {
   const blocks = (meta.jsonLd || [])
     .map((entry) => `<script type="application/ld+json">${JSON.stringify(entry).replace(/</g, '\\u003c')}</script>`)
     .join('\n');
-  if (blocks) out = out.replace('</head>', `${blocks}\n</head>`);
+  const rss = `<link rel="alternate" type="application/rss+xml" title="DealsLuxy deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss.xml`)}">`;
+  const headExtra = `${blocks ? `${blocks}\n` : ''}${rss}\n`;
+  out = out.replace('</head>', `${headExtra}</head>`);
   return out;
+}
+
+export function injectSnapshot(html, snapshot) {
+  if (!snapshot) return html;
+  const block = `<div id="seo-snapshot"><style>#seo-snapshot{font-family:Georgia,serif;max-width:48rem;margin:1.5rem auto;padding:0 1rem;line-height:1.5}#seo-snapshot img{width:6rem;height:6rem;object-fit:cover}#seo-snapshot a{color:#9a3412}#seo-snapshot li{margin:0 0 1rem}</style>${snapshot}</div><script>var n=document.getElementById("seo-snapshot");if(n)n.hidden=true;</script>`;
+  if (html.includes('<div id="root">')) {
+    return html.replace('<div id="root">', `${block}<div id="root">`);
+  }
+  return html.replace('</body>', `${block}</body>`);
 }
 
 export function robotsTxt() {
@@ -283,18 +392,32 @@ function xmlEscape(value) {
     .replace(/>/g, '&gt;');
 }
 
-function lastmod(value) {
-  const text = String(value || '');
-  const match = text.match(/\d{4}-\d{2}-\d{2}/);
-  return match ? match[0] : null;
+export function staticSitemapPaths() {
+  const paths = Object.keys(STATIC_PAGES).filter((entry) => entry !== '/today' && entry !== '/new' && entry !== '/about');
+  paths.push(...Object.keys(LANDINGS));
+  return paths;
 }
 
-export function staticSitemapPaths() {
-  const paths = Object.keys(STATIC_PAGES).filter((path) => path !== '/today' && path !== '/new' && path !== '/about');
-  paths.push(...Object.keys(LANDINGS));
-  for (const slug of Object.keys(BRANDS)) paths.push(`/brand/${slug}`);
-  for (const slug of Object.keys(CATEGORIES)) paths.push(`/category/${slug}`);
-  return paths;
+export function indexableSitemapEntries(deals) {
+  const list = Array.isArray(deals) ? deals.filter((deal) => deal && deal.id != null && Number(deal.is_active) !== 0) : [];
+  const catalogStamp = newestStamp(list);
+  const staticEntries = staticSitemapPaths().map((entry) => ({
+    loc: canonicalUrl(entry),
+    lastmod: catalogStamp
+  }));
+  const categoryEntries = categoriesWithDeals(list).map((category) => ({
+    loc: canonicalUrl(`/category/${category.slug}`),
+    lastmod: newestStamp(list.filter((deal) => dealInCategory(deal, category))) || catalogStamp
+  }));
+  const brandEntries = brandsWithDeals(list).map((brand) => ({
+    loc: canonicalUrl(`/brand/${brand.slug}`),
+    lastmod: newestStamp(dealsForBrand(list, brand)) || catalogStamp
+  }));
+  const dealEntries = list.map((deal) => ({
+    loc: canonicalUrl(`/deal/${deal.id}`),
+    lastmod: lastmodStamp(deal.updated_at || deal.created_at)
+  }));
+  return { staticEntries, categoryEntries, brandEntries, dealEntries };
 }
 
 export function renderUrlSet(entries) {
@@ -313,20 +436,16 @@ export function renderSitemapIndex(locs) {
 }
 
 export function loadActiveDeals(prepare) {
-  try {
-    return prepare('SELECT id, updated_at FROM deals WHERE is_active = 1 ORDER BY id').all() || [];
-  } catch {
-    return [];
-  }
+  return loadPublicDeals(prepare).map((deal) => ({
+    id: deal.id,
+    updated_at: deal.updated_at || deal.created_at || null
+  }));
 }
 
 export function sitemapDocument(prepare, which) {
-  const deals = loadActiveDeals(prepare);
-  const staticEntries = staticSitemapPaths().map((path) => ({ loc: canonicalUrl(path) }));
-  const dealEntries = deals.map((deal) => ({
-    loc: canonicalUrl(`/deal/${deal.id}`),
-    lastmod: lastmod(deal.updated_at)
-  }));
+  const grouped = indexableSitemapEntries(loadPublicDeals(prepare));
+  const staticEntries = [...grouped.staticEntries, ...grouped.categoryEntries, ...grouped.brandEntries];
+  const dealEntries = grouped.dealEntries;
   const useIndex = dealEntries.length > SITEMAP_CHUNK;
   const requested = which == null || which === 'all' ? (useIndex ? 'index' : 'all') : which;
   if (!useIndex) {
@@ -359,7 +478,14 @@ export function sendRobots(_req, res) {
 }
 
 export function sendSitemap(req, res, prepare) {
-  sendXml(res, sitemapDocument(prepare, 'all'));
+  const hit = recall('sitemap:all');
+  if (hit) {
+    sendXml(res, hit);
+    return;
+  }
+  const doc = sitemapDocument(prepare, 'all');
+  if (doc) remember('sitemap:all', doc);
+  sendXml(res, doc);
 }
 
 export function sendSitemapStatic(_req, res, prepare) {
@@ -371,8 +497,61 @@ export function sendSitemapDeals(req, res, prepare) {
   sendXml(res, sitemapDocument(prepare, Number(req.params.page)));
 }
 
+export function sendRss(_req, res, prepare) {
+  const hit = recall('rss');
+  if (hit) {
+    res.status(200).type('application/rss+xml').send(hit);
+    return;
+  }
+  const body = renderRss(loadPublicDeals(prepare), { origin: CANONICAL_ORIGIN });
+  remember('rss', body);
+  res.status(200).type('application/rss+xml').send(body);
+}
+
 export function readIndexHtml(distDir) {
   return fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+}
+
+function notFoundMeta() {
+  return {
+    title: 'Page not found | DealsLuxy',
+    heading: 'Page not found',
+    description: 'This page is not on DealsLuxy.',
+    canonical: `${CANONICAL_ORIGIN}/`,
+    robots: 'noindex, nofollow',
+    jsonLd: []
+  };
+}
+
+function mixBrands(prepare) {
+  try {
+    const row = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+    const names = brandsForSetting(row);
+    if (names.length) return [...names, ...brandNames().filter((name) => !names.includes(name))];
+  } catch {
+    /* settings are optional for the snapshot */
+  }
+  return brandNames();
+}
+
+function cachedCatalog(prepare) {
+  const hit = recall('catalog');
+  if (hit) return hit;
+  return remember('catalog', loadPublicDeals(prepare));
+}
+
+function pageKind(pathname) {
+  if (pathname === '/') return 'home';
+  if (pathname === '/todays-deals' || pathname === '/today' || pathname === '/new') return 'today';
+  if (LANDINGS[pathname]) return 'landing';
+  if (/^\/brand\/[a-z0-9-]+$/.test(pathname)) return 'brand';
+  if (/^\/category\/[a-z0-9-]+$/.test(pathname)) return 'category';
+  return 'static';
+}
+
+function sendHtml(res, status, body) {
+  res.set({ 'Cache-Control': 'no-store, private, max-age=0', Pragma: 'no-cache' });
+  res.status(status).type('html').send(body);
 }
 
 export function sendStorefront(req, res, { html, prepare }) {
@@ -381,30 +560,95 @@ export function sendStorefront(req, res, { html, prepare }) {
     res.status(404).type('text/plain').send('Not found');
     return;
   }
-  let deal = null;
-  const dealMatch = pathname.match(/^\/deal\/(\d+)$/);
-  if (dealMatch) {
-    try {
-      deal = prepare(
-        `SELECT id, title, image_url, current_price, original_price, discount_percent, currency, source
-         FROM deals WHERE id = ? AND is_active = 1`
-      ).get(dealMatch[1]);
-    } catch {
-      deal = null;
-    }
-  }
-  const meta = resolveMeta(pathname, deal);
-  res.set({ 'Cache-Control': 'no-store, private, max-age=0', Pragma: 'no-cache' });
-  if (!meta) {
-    const body = injectSeo(html, {
-      title: 'Page not found | DealsLuxy',
-      description: 'This page is not on DealsLuxy.',
-      canonical: `${CANONICAL_ORIGIN}/`,
-      robots: 'noindex, nofollow',
-      jsonLd: []
-    });
-    res.status(404).type('html').send(body);
+  const cacheKey = `page:${pathname}`;
+  const cached = recall(cacheKey);
+  if (cached) {
+    res.set({ 'Cache-Control': 'no-store, private, max-age=0', Pragma: 'no-cache' });
+    res.status(cached.status).type('html').send(cached.body);
     return;
   }
-  res.status(200).type('html').send(injectSeo(html, meta));
+
+  const finish = (status, meta, snapshot) => {
+    const body = injectSnapshot(injectSeo(html, meta), snapshot);
+    remember(cacheKey, { status, body });
+    sendHtml(res, status, body);
+  };
+
+  const dealMatch = pathname.match(/^\/deal\/(\d+)$/);
+  if (dealMatch) {
+    const row = loadDealById(prepare, dealMatch[1]);
+    if (!row) {
+      finish(404, notFoundMeta(), renderStorefrontSnapshot({
+        heading: 'Page not found',
+        intro: 'This page is not on DealsLuxy.',
+        showDeals: false
+      }));
+      return;
+    }
+    if (Number(row.is_active) === 0) {
+      finish(410, {
+        title: 'Deal unavailable | DealsLuxy',
+        heading: 'Deal unavailable',
+        description: 'This listing is no longer active.',
+        canonical: canonicalUrl(pathname),
+        robots: 'noindex, nofollow',
+        jsonLd: []
+      }, renderStorefrontSnapshot({
+        heading: 'Deal unavailable',
+        intro: 'This listing is no longer active.',
+        showDeals: false
+      }));
+      return;
+    }
+    const meta = resolveMeta(pathname, row);
+    const catalog = cachedCatalog(prepare);
+    finish(200, meta, renderStorefrontSnapshot({
+      heading: row.title,
+      intro: meta.description,
+      showDeals: false,
+      focusDeal: row,
+      navCategories: categoriesWithDeals(catalog),
+      navBrands: brandsWithDeals(catalog)
+    }));
+    return;
+  }
+
+  const metaProbe = resolveMeta(pathname, null);
+  if (!metaProbe) {
+    finish(404, notFoundMeta(), renderStorefrontSnapshot({
+      heading: 'Page not found',
+      intro: 'This page is not on DealsLuxy.',
+      showDeals: false
+    }));
+    return;
+  }
+
+  const kind = pageKind(pathname);
+  const catalog = cachedCatalog(prepare);
+  const brand = kind === 'brand' ? brandBySlug(pathname.split('/')[2]) : null;
+  const category = kind === 'category'
+    ? categoryBySlug(pathname.split('/')[2])
+    : (kind === 'landing' ? landingCategory(pathname) : null);
+  const selected = selectSnapshotDeals(kind, catalog, {
+    brand,
+    category,
+    brands: mixBrands(prepare)
+  });
+  const indexable = kind === 'brand' || kind === 'category' ? selected.length > 0 : true;
+  const counted = kind === 'brand' && brand ? dealsForBrand(catalog, brand).length : selected.length;
+  const meta = resolveMeta(pathname, null, {
+    deals: selected,
+    indexable: indexable && metaProbe.robots !== 'noindex, follow' && metaProbe.robots !== 'noindex, nofollow',
+    dealCount: kind === 'brand' || kind === 'category' ? counted : undefined
+  });
+  const showDeals = kind === 'home' || kind === 'today' || kind === 'brand' || kind === 'category' || kind === 'landing';
+  finish(200, meta, renderStorefrontSnapshot({
+    heading: meta.heading || meta.title,
+    intro: meta.description,
+    deals: selected,
+    showDeals,
+    emptyMessage: 'No current deals.',
+    navCategories: categoriesWithDeals(catalog),
+    navBrands: brandsWithDeals(catalog)
+  }));
 }

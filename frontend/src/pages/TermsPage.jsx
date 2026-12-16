@@ -96,8 +96,7 @@ export default function TermsPage() {
 
             <h2 className="text-xl font-bold text-gray-900 mt-8 mb-4">6. Affiliate Disclosure</h2>
             <p className="text-gray-600 mb-4">
-              We participate in affiliate programs including the eBay Partner Network. This means we may earn a commission when you 
-              click on links and make purchases through our website. This does not affect the price you pay for any products.
+              DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you.
             </p>
 
             <h2 className="text-xl font-bold text-gray-900 mt-8 mb-4">7. Changes to Terms</h2>

@@ -1,5 +1,5 @@
 import { prepare } from '../config/database.js';
-import { brandsForSetting } from '../services/dealCuration.js';
+import { brandsForSetting, titleMatchesBrand } from '../services/dealCuration.js';
 import { diversifyDealPages } from '../services/catalogDiversity.js';
 
 export const getDeals = (req, res) => {
@@ -95,7 +95,8 @@ export const toggleDealActive = (req, res) => {
 };
 
 export const getPublicDeals = (req, res) => {
-  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source } = req.query;
+  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source, brand } = req.query;
+  const brandName = String(brand || '').trim();
   const offset = (page - 1) * limit;
   // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
   let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
@@ -136,7 +137,7 @@ export const getPublicDeals = (req, res) => {
   }
   
   const { count } = prepare(countSql).get(...params);
-  const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all');
+  const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all') && !brandName;
 
   // Seed is interpolated into ORDER BY, so it must be an integer.
   const parsedSeed = Number.parseInt(seed, 10);
@@ -166,6 +167,23 @@ export const getPublicDeals = (req, res) => {
   const responseSeed = sort === 'random' ? randomSeed : undefined;
   const pageNumber = parseInt(page, 10) || 1;
   const pageSize = parseInt(limit, 10) || 50;
+
+  if (brandName) {
+    const ordered = prepare(sql).all(...params);
+    const matched = ordered.filter((deal) => titleMatchesBrand(deal.title, [brandName]));
+    const total = matched.length;
+    const start = Math.max(0, (pageNumber - 1) * pageSize);
+    return res.json({
+      deals: matched.slice(start, start + pageSize),
+      pagination: {
+        page: pageNumber,
+        limit: pageSize,
+        total,
+        pages: Math.max(1, Math.ceil(total / pageSize) || 1)
+      },
+      seed: responseSeed
+    });
+  }
 
   if (homepageMix) {
     const ordered = prepare(sql).all(...params);

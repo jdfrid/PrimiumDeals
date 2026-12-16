@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canonicalUrl,
+  clearStorefrontCache,
   dealJsonLd,
   injectSeo,
   redirectAlternateHosts,
   renderSitemapIndex,
   resolveMeta,
   robotsTxt,
+  sendStorefront,
   sitemapDocument
 } from '../src/services/storefrontSeo.js';
+import { renderRss, selectSnapshotDeals, toSlug } from '../src/services/storefrontContent.js';
 
 const shell = `<!DOCTYPE html><html><head>
 <title>DealsLuxy | Luxury Deals</title>
@@ -92,4 +95,192 @@ test('sitemap lists static pages and active deals, and splits when the catalog i
   const page = sitemapDocument(() => ({ all: () => rows }), 2);
   assert.match(page.body, /https:\/\/dealsluxy\.com\/deal\/1001/);
   assert.equal(page.body.includes('/deal/1<'), false);
+});
+
+const catalog = [
+  {
+    id: 4,
+    title: 'Coach Leather Shoulder Bag',
+    category_name: 'Handbags',
+    source: 'ebay',
+    current_price: 160,
+    original_price: 200,
+    currency: 'USD',
+    image_url: 'https://i.ebayimg.com/images/g/coach/s-l1600.jpg',
+    updated_at: '2026-12-03 12:00:00',
+    created_at: '2026-12-03 12:00:00',
+    is_active: 1
+  },
+  {
+    id: 8,
+    title: 'OLEVS Quartz Watch',
+    category_name: 'Watches',
+    source: 'aliexpress',
+    current_price: 42,
+    original_price: 60,
+    currency: 'USD',
+    image_url: 'https://ae01.alicdn.com/kf/olevs.jpg',
+    updated_at: '2026-12-04 08:00:00',
+    created_at: '2026-12-04 08:00:00',
+    is_active: 1
+  },
+  {
+    id: 9,
+    title: 'Hannah Martin Quartz Watch',
+    category_name: 'Watches',
+    source: 'aliexpress',
+    current_price: 55,
+    currency: 'USD',
+    image_url: 'https://ae01.alicdn.com/kf/hannah.jpg',
+    updated_at: '2026-12-02',
+    created_at: '2026-12-02',
+    is_active: 1
+  },
+  {
+    id: 6,
+    title: 'Coach Retired Bag',
+    source: 'ebay',
+    current_price: 10,
+    is_active: 0,
+    updated_at: '2026-11-01'
+  }
+];
+
+function catalogPrepare() {
+  return (sql) => ({
+    all: () => catalog.filter((row) => Number(row.is_active) !== 0),
+    get: (param) => {
+      if (String(sql).includes('settings')) return null;
+      return catalog.find((row) => String(row.id) === String(param)) || null;
+    }
+  });
+}
+
+test('offer seller follows the marketplace and allow-listed brand slugs resolve', () => {
+  assert.equal(dealJsonLd({ id: 1, title: 'Coach bag', current_price: 10, source: 'ebay' }).offers.seller.name, 'eBay');
+  assert.equal(dealJsonLd({ id: 2, title: 'OLEVS Quartz Watch', current_price: 40, source: 'aliexpress' }).offers.seller.name, 'AliExpress');
+  assert.equal(dealJsonLd({ id: 3, title: 'Banggood item', current_price: 12, source: 'banggood' }).offers.seller.name, 'Banggood');
+  assert.equal(dealJsonLd({ id: 2, title: 'OLEVS Quartz Watch', current_price: 40, source: 'aliexpress' }).brand.name, 'OLEVS');
+  for (const slug of ['coach', 'michael-kors', 'fossil', 'invicta', 'ray-ban', 'olevs', 'berny', 'bagsmart', 'tigernu', 'hannah-martin', 'oupinke']) {
+    assert.ok(resolveMeta(`/brand/${slug}`, null), slug);
+  }
+  assert.equal(resolveMeta('/brand/not-a-house', null), null);
+  assert.equal(toSlug('Michael Kors'), 'michael-kors');
+  assert.equal(toSlug('Ray-Ban'), 'ray-ban');
+  assert.match(resolveMeta('/brand/coach', null, { dealCount: 0 }).robots, /noindex/);
+  const indexed = resolveMeta('/brand/coach', null, { dealCount: 2, deals: catalog.slice(0, 1) });
+  assert.match(indexed.robots, /index, follow/);
+  assert.match(JSON.stringify(indexed.jsonLd), /ItemList/);
+});
+
+test('sitemap lists only live brands, categories, and active deals, each with lastmod', () => {
+  const doc = sitemapDocument(catalogPrepare(), 'all');
+  assert.match(doc.body, /https:\/\/dealsluxy\.com\/brand\/coach/);
+  assert.match(doc.body, /https:\/\/dealsluxy\.com\/brand\/olevs/);
+  assert.match(doc.body, /https:\/\/dealsluxy\.com\/brand\/hannah-martin/);
+  assert.match(doc.body, /https:\/\/dealsluxy\.com\/category\/handbags/);
+  assert.match(doc.body, /https:\/\/dealsluxy\.com\/category\/watches/);
+  assert.equal(doc.body.includes('/brand/rolex'), false);
+  assert.equal(doc.body.includes('/category/shoes'), false);
+  assert.equal(doc.body.includes('/deal/6'), false);
+  assert.match(doc.body, /<loc>https:\/\/dealsluxy\.com\/brand\/coach<\/loc>\n    <lastmod>2026-12-03<\/lastmod>/);
+  assert.match(doc.body, /<loc>https:\/\/dealsluxy\.com\/deal\/4<\/loc>\n    <lastmod>2026-12-03<\/lastmod>/);
+  assert.equal(doc.body.includes('https://dealsluxy.com/today<'), false);
+  assert.equal(doc.body.includes('https://dealsluxy.com/about<'), false);
+});
+
+test('rss lists the newest active deals with price, link, and image', () => {
+  const xml = renderRss(catalog);
+  assert.match(xml, /<link>https:\/\/dealsluxy\.com\/deal\/8<\/link>/);
+  assert.match(xml, /USD 42\.00/);
+  assert.match(xml, /<enclosure url="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg"/);
+  assert.match(xml, /media:content/);
+  assert.equal(xml.includes('/deal/6'), false);
+  assert.equal(xml.includes('Coach Retired'), false);
+});
+
+test('server HTML includes a deal snapshot and unknown or inactive deals are not indexable', () => {
+  clearStorefrontCache();
+  const shellWithRoot = shell.replace('</body>', '<div id="root"></div></body>');
+  const prepare = catalogPrepare();
+  const capture = () => {
+    const res = {
+      statusCode: 200,
+      body: '',
+      headers: {},
+      set() { return this; },
+      status(code) { this.statusCode = code; return this; },
+      type() { return this; },
+      send(body) { this.body = body; return this; }
+    };
+    return res;
+  };
+
+  const home = capture();
+  sendStorefront({ path: '/' }, home, { html: shellWithRoot, prepare });
+  assert.equal(home.statusCode, 200);
+  assert.match(home.body, /<h1>Luxury Deals<\/h1>/);
+  assert.match(home.body, /id="seo-snapshot"/);
+  assert.match(home.body, /href="\/deal\/4"/);
+  assert.match(home.body, /<img src="https:\/\/i\.ebayimg\.com\/images\/g\/coach\/s-l1600\.jpg" alt="Coach Leather Shoulder Bag">/);
+  assert.match(home.body, /Current price USD 160\.00/);
+  assert.match(home.body, /Original price USD 200\.00/);
+  assert.match(home.body, /eBay/);
+  assert.match(home.body, /href="\/brand\/coach"/);
+  assert.match(home.body, /href="\/category\/handbags"/);
+  assert.match(home.body, /application\/rss\+xml/);
+  assert.match(home.body, /"@type":"ItemList"/);
+
+  clearStorefrontCache();
+  const coach = capture();
+  sendStorefront({ path: '/brand/coach' }, coach, { html: shellWithRoot, prepare });
+  assert.equal(coach.statusCode, 200);
+  assert.match(coach.body, /<h1>Coach<\/h1>/);
+  assert.match(coach.body, /index, follow/);
+  assert.equal(coach.body.includes('Coach Retired'), false);
+
+  clearStorefrontCache();
+  const olevs = capture();
+  sendStorefront({ path: '/brand/olevs' }, olevs, { html: shellWithRoot, prepare });
+  assert.equal(olevs.statusCode, 200);
+  assert.match(olevs.body, /<h1>OLEVS<\/h1>/);
+  assert.match(olevs.body, />AliExpress</);
+
+  clearStorefrontCache();
+  const empty = capture();
+  sendStorefront({ path: '/brand/rolex' }, empty, { html: shellWithRoot, prepare });
+  assert.equal(empty.statusCode, 200);
+  assert.match(empty.body, /No current deals/);
+  assert.match(empty.body, /noindex/);
+
+  clearStorefrontCache();
+  const missingBrand = capture();
+  sendStorefront({ path: '/brand/not-a-house' }, missingBrand, { html: shellWithRoot, prepare });
+  assert.equal(missingBrand.statusCode, 404);
+  assert.match(missingBrand.body, /noindex/);
+
+  clearStorefrontCache();
+  const missingDeal = capture();
+  sendStorefront({ path: '/deal/99' }, missingDeal, { html: shellWithRoot, prepare });
+  assert.equal(missingDeal.statusCode, 404);
+  assert.match(missingDeal.body, /noindex/);
+
+  clearStorefrontCache();
+  const gone = capture();
+  sendStorefront({ path: '/deal/6' }, gone, { html: shellWithRoot, prepare });
+  assert.equal(gone.statusCode, 410);
+  assert.match(gone.body, /noindex/);
+
+  clearStorefrontCache();
+  const deal = capture();
+  sendStorefront({ path: '/deal/8' }, deal, { html: shellWithRoot, prepare });
+  assert.equal(deal.statusCode, 200);
+  assert.match(deal.body, /<h1>OLEVS Quartz Watch<\/h1>/);
+  assert.match(deal.body, /"name":"AliExpress"/);
+  assert.match(deal.body, /<img src="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg" alt="OLEVS Quartz Watch">/);
+
+  const first = selectSnapshotDeals('home', catalog, { brands: ['Coach', 'OLEVS'] });
+  const second = selectSnapshotDeals('home', catalog, { brands: ['Coach', 'OLEVS'] });
+  assert.deepEqual(first.map((row) => row.id), second.map((row) => row.id));
+  assert.equal(first.some((row) => row.id === 6), false);
 });

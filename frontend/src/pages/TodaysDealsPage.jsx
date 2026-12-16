@@ -6,6 +6,7 @@ import { getDealShareUrl } from '../utils/dealShareUrl';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import { trackOutboundDealClick } from '../utils/analytics';
 
 function DealCard({ deal, onShare }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -13,7 +14,7 @@ function DealCard({ deal, onShare }) {
 
   return (
     <div className="bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
-      <Link to={`/deal/${deal.id}`} className="block">
+      <Link to={`/deal/${deal.id}`} onClick={() => trackOutboundDealClick(deal)} className="block">
         <div className="relative aspect-square overflow-hidden bg-gray-50">
           <img
             src={deal.image_url || '/placeholder.jpg'}
@@ -56,6 +57,7 @@ function DealCard({ deal, onShare }) {
       <div className="px-4 pb-4 flex gap-2">
         <Link
           to={`/deal/${deal.id}`}
+          onClick={() => trackOutboundDealClick(deal)}
           className="flex-1 bg-gradient-to-r from-orange-500 to-red-500 text-white py-2 rounded-lg font-medium text-sm hover:from-orange-600 hover:to-red-600 transition-all flex items-center justify-center gap-2"
         >
           <ShoppingBag size={16} />

@@ -4,6 +4,7 @@ import { ArrowLeft, Copy, Check } from 'lucide-react';
 import api from '../services/api';
 import DealPreview, { DealPreviewTrackCta } from '../components/DealPreview';
 import { getDealShareUrl } from '../utils/dealShareUrl';
+import { productJsonLd } from '../utils/productJsonLd';
 
 export default function DealLandingPage() {
   const { dealId } = useParams();
@@ -79,6 +80,9 @@ export default function DealLandingPage() {
             ) : null
           }
         />
+        {deal ? (
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(deal)).replace(/</g, '\\u003c') }} />
+        ) : null}
       </main>
     </div>
   );

@@ -9,6 +9,9 @@ import * as rulesController from '../controllers/rulesController.js';
 import { prepare, saveDatabase, getDb } from '../config/database.js';
 import voicePlannerRoutes from './voicePlannerRoutes.js';
 import { resolveDealOutboundUrl } from '../utils/dealOutboundUrl.js';
+import { sendGa4ClickOut } from '../services/ga4.js';
+import { brandFromTitle } from '../services/catalogDiversity.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
 import { adminReseedSampleDeals } from '../services/sampleDealsSeed.js';
 import ebayService from '../services/ebayService.js';
 import aliexpressService from '../services/aliexpressService.js';
@@ -99,7 +102,12 @@ router.get('/debug/clear-deals', authenticateToken, requireRole('admin'), (req, 
 router.get('/track/click/:dealId', (req, res) => {
   try {
     const { dealId } = req.params;
-    const deal = prepare('SELECT * FROM deals WHERE id = ?').get(dealId);
+    const deal = prepare(
+      `SELECT d.*, c.name AS category_name
+       FROM deals d
+       LEFT JOIN categories c ON d.category_id = c.id
+       WHERE d.id = ?`
+    ).get(dealId);
     
     if (!deal) {
       return res.status(404).json({ error: 'Deal not found' });
@@ -129,6 +137,9 @@ router.get('/track/click/:dealId', (req, res) => {
     );
 
     console.log(`📊 Click tracked: Deal #${dealId} from ${ip}`);
+
+    const brand = brandFromTitle(deal.title, [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS]);
+    sendGa4ClickOut({ ...deal, brand }).catch(() => {});
 
     // Redirect — prefer listing /itm/ when DB still has SERP placeholders
     res.redirect(resolveDealOutboundUrl(deal));

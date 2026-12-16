@@ -2,6 +2,7 @@ import { TrendingDown, ShoppingBag } from 'lucide-react';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { inferBrandName } from '../data/catalog';
 import AffiliateDisclosure from './AffiliateDisclosure';
 import SourceBadge from './SourceBadge';
 
@@ -110,7 +111,18 @@ export function DealPreviewTrackCta({ deal, dealId, className = '' }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer sponsored"
-        onClick={() => trackOutboundDealClick(deal || { id })}
+        onClick={(event) => {
+          const sameTab = event.currentTarget.target !== '_blank';
+          if (sameTab) event.preventDefault();
+          trackOutboundDealClick(
+            {
+              ...(deal || { id }),
+              brand: deal?.brand || inferBrandName(deal?.title),
+              category: deal?.category_name
+            },
+            { sameTab, href: event.currentTarget.href }
+          );
+        }}
         className={`flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 font-semibold shadow-md hover:from-orange-600 hover:to-red-600 transition-all ${className}`}
       >
         <ShoppingBag size={18} />

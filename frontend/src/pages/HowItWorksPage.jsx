@@ -67,9 +67,7 @@ export default function HowItWorksPage() {
             <div>
               <h2 className="text-xl font-bold text-gray-800 mb-3">Affiliate Disclosure</h2>
               <p className="text-gray-600 mb-4">
-                <strong>Dealsluxy is a participant in the eBay Partner Network</strong>, an affiliate 
-                advertising program designed to provide a means for sites to earn advertising fees 
-                by linking to eBay.com.
+                <strong>DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners.</strong> If you buy through our links we may earn a commission at no extra cost to you.
               </p>
               <p className="text-gray-600 mb-4">
                 When you click on a deal and make a purchase, we may earn a small commission at no 
@@ -205,7 +203,7 @@ export default function HowItWorksPage() {
           <p className="text-gray-400 text-sm">
             © {new Date().getFullYear()} Dealsluxy. All rights reserved. 
             <br />
-            Participant in the eBay Partner Network affiliate program.
+            DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners.
           </p>
         </div>
       </footer>
