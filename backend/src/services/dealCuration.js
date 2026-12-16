@@ -218,6 +218,16 @@ export function shopNameIsBrandStore(shopName, brands) {
   return false;
 }
 
+/** Six-digit Rolex refs only. A colour code such as Burberry 110987 is not in this list. */
+const ROLEX_REFERENCES = [
+  '114060', '116233', '116234', '116334', '116500', '116503', '116506', '116508', '116509',
+  '116515', '116518', '116519', '116520', '116610', '116613', '116621', '116622', '116680',
+  '116710', '124060', '124300', '126233', '126234', '126300', '126331', '126333', '126334',
+  '126500', '126503', '126506', '126508', '126509', '126515', '126518', '126519', '126529',
+  '126610', '126613', '126621', '126622', '126710', '126711', '126720',
+  '226570', '228206', '228235', '228238', '326934'
+];
+
 const WATCH_REFERENCE_RULES = [
   {
     owners: ['Seiko', 'Grand Seiko'],
@@ -229,7 +239,7 @@ const WATCH_REFERENCE_RULES = [
   },
   {
     owners: ['Rolex'],
-    pattern: /\b(?:228238|116610|126610|116500|126500|126710|116710|124060|114060|116613|126613|126334|116334|116520|126518|126519|116518|1[12]\d{4})[A-Z]{0,4}\b/i
+    pattern: new RegExp(`\\b(?:${ROLEX_REFERENCES.join('|')})[A-Z]{0,4}\\b`, 'i')
   },
   {
     owners: ['Omega'],
@@ -253,7 +263,7 @@ const WATCH_REFERENCE_RULES = [
   },
   {
     owners: ['Casio', 'G-Shock'],
-    pattern: /\b(?:GMW-B\d{4}|GW-M\d{4}|GA-?\d{4}|DW-?\d{4}|GM-?\d{4}|AE-?\d{4}|F-?91W|A168[A-Z0-9]*|AQ-|GST-|MTG-|MRG-)[A-Z0-9]*/i
+    pattern: /\b(?:GMW-B\d{4}|GW-M\d{4}|GA-?\d{4}|DW-?\d{4}|GM-?\d{4}|AE-?\d{4}|F-?91W|A168[A-Z0-9]*|AQ-[A-Z]{0,3}\d{2,4}[A-Z0-9]*|GST-[A-Z]{0,3}\d{2,4}[A-Z0-9]*|MTG-[A-Z]{0,3}\d{2,4}[A-Z0-9]*|MRG-[A-Z]{0,3}\d{2,4}[A-Z0-9]*)\b/i
   }
 ];
 

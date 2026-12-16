@@ -132,15 +132,36 @@ test('another brand reference code is rejected and own-brand codes and movements
   }
   assert.equal(decide({ title: 'BERNY diver 116610', shopName: shop }), 'reference');
   assert.equal(decide({ title: 'OLEVS diver 126610LN', shopName: 'OLEVS Official Store' }), 'reference');
+  assert.equal(decide({ title: 'BERNY diver 116610LV', shopName: shop }), 'reference');
+  assert.equal(decide({ title: 'BERNY GMT 126710BLNR', shopName: shop }), 'reference');
   assert.equal(foreignWatchReference('Rolex Submariner 116610'), '');
   assert.equal(foreignWatchReference('Rolex Submariner 126610LN'), '');
+  assert.equal(foreignWatchReference('Rolex GMT-Master II 126710BLNR'), '');
+  assert.equal(foreignWatchReference('Burberry BE3147 110987 Light Gold'), '');
+  assert.equal(foreignWatchReference("Burberry Dark Grey Rectangular Men's Sunglasses BE3163 110987 60 BE3163 110987"), '');
+  assert.equal(foreignWatchReference('BERNY SNXS watch'), '');
+  assert.equal(foreignWatchReference('BERNY AQ-'), '');
+  assert.equal(foreignWatchReference('BERNY GST- note'), '');
+  assert.equal(decide({ title: 'BERNY AQ-S810', shopName: shop }), 'reference');
   assert.equal(
     ebayRejectionReason({
       title: 'Rolex Submariner 116610',
       condition: 'New',
-      brands: ['Rolex', 'Fossil'],
+      brands: ['Rolex', 'Fossil', 'Burberry'],
       currentPrice: 8000,
       discountPercent: 20,
+      seller: { topRated: true }
+    }),
+    null
+  );
+  assert.equal(
+    ebayRejectionReason({
+      title: 'Burberry BE3147 110987 Light Gold / Dark Grey 58mm Unisex Sunglasses',
+      condition: 'New',
+      brands: ['Rolex', 'Fossil', 'Burberry'],
+      currentPrice: 180,
+      originalPrice: 320,
+      discountPercent: 44,
       seller: { topRated: true }
     }),
     null
