@@ -138,6 +138,25 @@ export function aliExpressQueriesForRule(rule = {}, cursor = 0, brands = []) {
     : explicit.length > 0
       ? explicit
       : splitCommaList(rule.keywords);
+  // The dedicated AliExpress rule checks the priority brands on every run, so a
+  // rotating cursor cannot leave Fossil, Michael Kors, Coach, Ray-Ban and Invicta
+  // unqueried for days.
+  if (String(rule.sources || '').trim().toLowerCase() === 'aliexpress' && list.length > ALIEXPRESS_ROTATE_AFTER) {
+    const priority = [];
+    for (const brand of PRIORITY_OFFICIAL_BRANDS) {
+      for (const kind of PRODUCT_KINDS) {
+        const query = brand + ' ' + kind;
+        if (list.some((item) => fold(item) === fold(query))) priority.push(query);
+      }
+    }
+    const priorityKeys = new Set(priority.map((query) => fold(query)));
+    const rest = list.filter((query) => !priorityKeys.has(fold(query)));
+    const startRest = rest.length ? ((Number(cursor) || 0) % rest.length + rest.length) % rest.length : 0;
+    const queries = [...priority];
+    const count = Math.min(ALIEXPRESS_QUERIES_PER_RUN, rest.length);
+    for (let i = 0; i < count; i++) queries.push(rest[(startRest + i) % rest.length]);
+    return { queries, nextCursor: rest.length ? (startRest + count) % rest.length : 0, rotated: rest.length > 0 };
+  }
   const start = list.length ? ((Number(cursor) || 0) % list.length + list.length) % list.length : 0;
   if (list.length <= ALIEXPRESS_ROTATE_AFTER) {
     return { queries: list, nextCursor: start, rotated: false };

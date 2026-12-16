@@ -5,7 +5,7 @@ import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
 import aliexpressService from './aliexpressService.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
-import { applyCatalogCuration, aliexpressRejectionReason, brandsForSetting, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
+import { applyCatalogCuration, aliexpressRejectionReason, brandsForSetting, titleMatchesBrand, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
 import {
   aliExpressCursorKey,
   aliExpressQueriesForRule,
@@ -311,7 +311,11 @@ class Scheduler {
         }
         const shopList = [...aliFetchStats.shops.entries()].sort((a, b) => b[1] - a[1]);
         console.log(`🌏 AliExpress API rows ${aliFetchStats.apiRows}, unpriced or below rule min discount ${aliFetchStats.unpricedOrLowDiscount}, distinct shops ${shopList.length}`);
-        console.log(`🌏 AliExpress shops: ${shopList.slice(0, 60).map(([shop, n]) => `${shop} x${n}`).join(' | ')}`);
+        for (let i = 0; i < shopList.length; i += 40) {
+          console.log(`🌏 AliExpress shops ${i + 1}-${Math.min(i + 40, shopList.length)}: ${shopList.slice(i, i + 40).map(([shop, n]) => `${shop} x${n}`).join(' | ')}`);
+        }
+        const brandShops = shopList.filter(([shop]) => titleMatchesBrand(shop, luxuryBrands));
+        console.log(`🌏 AliExpress shops named after an allow-listed brand: ${brandShops.length ? brandShops.map(([shop, n]) => `${shop} x${n}`).join(' | ') : 'none'}`);
         if (planned.rotated) {
           prepare(
             'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
