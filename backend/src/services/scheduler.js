@@ -107,10 +107,18 @@ class Scheduler {
       return;
     }
 
-    const rule = prepare('SELECT id, name FROM query_rules WHERE is_active = 1 ORDER BY id LIMIT 1').get();
+    let rule = prepare('SELECT id, name FROM query_rules WHERE is_active = 1 ORDER BY id LIMIT 1').get();
     if (!rule) {
       console.warn('No active query rule. Skipping startup import.');
       return;
+    }
+    // When only AliExpress is missing, use the dedicated AliExpress rule instead of
+    // the first rule, whose keywords are Swiss luxury watches (mostly straps on AliExpress).
+    if (!needEbay && needAe) {
+      const aeRule = prepare(
+        "SELECT id, name FROM query_rules WHERE is_active = 1 AND lower(COALESCE(sources, 'both')) = 'aliexpress' ORDER BY id LIMIT 1"
+      ).get();
+      if (aeRule) rule = aeRule;
     }
 
     // A safety pass can deactivate every stored eBay row. Refill from Browse in the
@@ -275,9 +283,11 @@ class Scheduler {
         const aliKeywords = planned.queries.length > 0 ? planned.queries : keywords;
         console.log(`🌏 AliExpress search for ${aliKeywords.length} keyword(s), tracking id ${aliexpressService.trackingId}${planned.rotated ? ' (rotating)' : ''}`);
         console.log(`🌏 AliExpress keywords: ${aliKeywords.slice(0, 8).join(' | ')}${aliKeywords.length > 8 ? ' | ...' : ''}`);
+        const aliFetchStats = { apiRows: 0, unpricedOrLowDiscount: 0, shops: new Map() };
         for (const keyword of aliKeywords) {
           try {
             const items = await aliexpressService.searchProducts({
+              stats: aliFetchStats,
               keywords: keyword,
               minPrice: ruleMinPrice,
               maxPrice: ruleMaxPrice,
@@ -299,6 +309,9 @@ class Scheduler {
             searchErrors.push(`AliExpress "${keyword}": ${err.message}`);
           }
         }
+        const shopList = [...aliFetchStats.shops.entries()].sort((a, b) => b[1] - a[1]);
+        console.log(`🌏 AliExpress API rows ${aliFetchStats.apiRows}, unpriced or below rule min discount ${aliFetchStats.unpricedOrLowDiscount}, distinct shops ${shopList.length}`);
+        console.log(`🌏 AliExpress shops: ${shopList.slice(0, 60).map(([shop, n]) => `${shop} x${n}`).join(' | ')}`);
         if (planned.rotated) {
           prepare(
             'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
