@@ -144,14 +144,14 @@ function RuleModal({ rule, onClose, onSave }) {
               </div>
               <div>
                 <label className="block text-xs text-midnight-400 mb-1">Min Discount (%)</label>
-                <input type="number" value={form.min_discount} onChange={(e) => setNum('min_discount', e.target.value)} className="input-dark w-full" min="0" max="80" />
+                <input type="number" value={form.min_discount} onChange={(e) => setNum('min_discount', e.target.value)} className="input-dark w-full" min="0" max="70" />
               </div>
               <div>
                 <label className="block text-xs text-midnight-400 mb-1">Max Discount (%)</label>
-                <input type="number" value={form.max_discount} onChange={(e) => setNum('max_discount', e.target.value)} className="input-dark w-full" min="0" max="80" placeholder="80" />
+                <input type="number" value={form.max_discount} onChange={(e) => setNum('max_discount', e.target.value)} className="input-dark w-full" min="0" max="70" placeholder="70" />
               </div>
             </div>
-            <p className="text-xs text-midnight-400 mt-2">Max discount cannot go above the global 80% cap. Leave it empty to use only that cap.</p>
+            <p className="text-xs text-midnight-400 mt-2">Max discount cannot go above the global 70% cap. Leave it empty to use only that cap.</p>
           </div>
 
           <div>
@@ -403,7 +403,7 @@ export default function RulesManager() {
                     value={`$${rule.min_price ?? 0} – $${rule.max_price ?? 10000}`}
                   />
                   <RuleDetail label="Min discount" value={`${rule.min_discount ?? 10}%+`} />
-                  <RuleDetail label="Max discount" value={rule.max_discount != null && rule.max_discount !== '' ? `${rule.max_discount}%` : '80% cap'} />
+                  <RuleDetail label="Max discount" value={rule.max_discount != null && rule.max_discount !== '' ? `${rule.max_discount}%` : '70% cap'} />
                   <RuleDetail label="Sources" value={rule.sources || 'both'} />
                   <RuleDetail label="Schedule" value={scheduleLabel(rule.schedule_cron)} mono />
                   {rule.ebay_category_ids?.trim() ? (

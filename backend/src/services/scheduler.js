@@ -14,8 +14,11 @@ import {
   ruleSources,
   RULES_IMPORT_SETTING,
   RULES_IMPORT_VERSION,
-  STALE_DEAL_SQL
+  STALE_DEAL_SQL,
+  SUNGLASSES_PER_BRAND_CAP
 } from './queryRules.js';
+import { brandFromTitle } from './catalogDiversity.js';
+import { RuleRunQueue } from './ruleRunQueue.js';
 
 /** Comma-separated keywords; falls back when empty so Run never silently skips eBay. */
 function parseRuleKeywords(raw) {
@@ -29,6 +32,7 @@ function parseRuleKeywords(raw) {
 class Scheduler {
   constructor() {
     this.jobs = new Map();
+    this.runQueue = new RuleRunQueue();
   }
 
   init() {
@@ -130,7 +134,25 @@ class Scheduler {
     });
   }
 
-  async executeRule(ruleId, options = {}) {
+  executeRule(ruleId, options = {}) {
+    return this.runQueue.enqueue(ruleId, () => this.executeRuleBody(ruleId, options)).then((result) => {
+      if (result?.skipped) {
+        console.log(`⏳ Rule ${ruleId} is already queued or running. Skipping the overlap.`);
+        return {
+          success: false,
+          skipped: true,
+          itemsFound: 0,
+          itemsAdded: 0,
+          itemsUpdated: 0,
+          itemsRemoved: 0,
+          error: 'Rule is already running'
+        };
+      }
+      return result;
+    });
+  }
+
+  async executeRuleBody(ruleId, options = {}) {
     const onlyAliExpress = options.onlyAliExpress === true;
     const rule = prepare('SELECT * FROM query_rules WHERE id = ?').get(ruleId);
     if (!rule) return { success: false, itemsFound: 0, itemsAdded: 0, itemsUpdated: 0, itemsRemoved: 0, error: 'Rule not found' };
@@ -249,7 +271,7 @@ class Scheduler {
 
       if (aliexpressEnabled) {
         const cursorRow = prepare('SELECT value FROM settings WHERE key = ?').get(aliExpressCursorKey(rule.id));
-        const planned = aliExpressQueriesForRule(rule, cursorRow?.value || 0);
+        const planned = aliExpressQueriesForRule(rule, cursorRow?.value || 0, luxuryBrands);
         const aliKeywords = planned.queries.length > 0 ? planned.queries : keywords;
         console.log(`🌏 AliExpress search for ${aliKeywords.length} keyword(s), tracking id ${aliexpressService.trackingId}${planned.rotated ? ' (rotating)' : ''}`);
         console.log(`🌏 AliExpress keywords: ${aliKeywords.slice(0, 8).join(' | ')}${aliKeywords.length > 8 ? ' | ...' : ''}`);
@@ -297,12 +319,13 @@ class Scheduler {
       const sourceStats = {};
       const statsFor = (source) => {
         if (!sourceStats[source]) {
-          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0 };
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0, brandCap: 0 };
         }
         return sourceStats[source];
       };
       for (const item of allItems) statsFor(item.source || 'ebay').fetched++;
       const aliSamples = { junk: [], brand: [], seller: [], condition: [], discount: [] };
+      const sunglassesSavedByBrand = new Map();
 
       if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
         errorMessage = searchErrors.slice(0, 2).join('; ');
@@ -405,6 +428,19 @@ class Scheduler {
             continue;
           }
 
+          if (rule.name === 'Sunglasses') {
+            const brandKey = brandFromTitle(item.title, luxuryBrands) || '';
+            const savedForBrand = sunglassesSavedByBrand.get(brandKey) || 0;
+            if (brandKey && savedForBrand >= SUNGLASSES_PER_BRAND_CAP) {
+              stats.brandCap++;
+              if (existingDeal) {
+                prepare('UPDATE deals SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
+              }
+              continue;
+            }
+            if (brandKey) sunglassesSavedByBrand.set(brandKey, savedForBrand + 1);
+          }
+
           stats.saved++;
           if (existingDeal) {
             prepare(
@@ -448,7 +484,7 @@ class Scheduler {
 
       for (const [source, stats] of Object.entries(sourceStats)) {
         console.log(
-          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}`
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}, brandCap ${stats.brandCap}`
         );
       }
       for (const [reason, rows] of Object.entries(aliSamples)) {

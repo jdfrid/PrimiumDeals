@@ -45,7 +45,7 @@ import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js
 import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
 import { clearFabricatedDiscounts } from './services/dealPricing.js';
 import { applyCatalogCuration, brandsForSetting } from './services/dealCuration.js';
-import { seedTargetedQueryRules } from './services/queryRules.js';
+import { seedTargetedQueryRules, GLOBAL_MAX_DISCOUNT } from './services/queryRules.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 import {
@@ -152,7 +152,7 @@ function seedTargetedRules() {
   const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
   const result = seedTargetedQueryRules(db, brandsForSetting(brandRow));
   console.log(
-    `✅ Targeted rules: deactivated broad ${result.deactivatedBroad}, inserted ${result.inserted}, updated ${result.updated}`
+    `✅ Targeted rules: deactivated broad ${result.deactivatedBroad}, inserted ${result.inserted}, left existing ${result.skipped}`
   );
 }
 
@@ -178,6 +178,8 @@ function curateExistingCatalog() {
     console.log(
       `✅ Curation: deactivated ${curated.deactivated}${reasons ? ` (${reasons})` : ''}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
     );
+    const overCap = Number(curated.byReason?.discount || 0);
+    if (overCap) console.log(`✅ Discount cap: deactivated ${overCap} active deals above ${GLOBAL_MAX_DISCOUNT}%`);
   } catch (e) {
     console.warn('curateExistingCatalog:', e.message || e);
   }

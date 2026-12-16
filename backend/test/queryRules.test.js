@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import initSqlJs from 'sql.js';
-import { buildEbaySearchParams } from '../src/services/ebayService.js';
+import { buildEbaySearchParams, shouldFetchNextEbayPage } from '../src/services/ebayService.js';
+import { diversifyDeals, isSunglassesDeal } from '../src/services/catalogDiversity.js';
+import { RuleRunQueue } from '../src/services/ruleRunQueue.js';
+import { aliExpressOfficialFlag } from '../src/services/aliexpressService.js';
+import { shopNameIsBrandStore } from '../src/services/dealCuration.js';
 import {
   BROAD_RULE_NAME,
   GLOBAL_MAX_DISCOUNT,
@@ -9,7 +13,8 @@ import {
   aliExpressQueriesForRule,
   clampRuleMaxDiscount,
   dealActionForRule,
-  officialStoreQueries,
+  isLegacyOfficialStoreList,
+  plainBrandQueries,
   seedTargetedQueryRules,
   targetedRuleDefinitions,
   withOfficialStoreVariants
@@ -42,13 +47,13 @@ test('a rule price window does not deactivate a deal another rule saved', () => 
 
 test('empty AliExpress keywords add an official-store variant and long lists rotate', () => {
   assert.deepEqual(withOfficialStoreVariants(['omega watch']), ['omega watch', 'omega watch official store']);
-  const long = Array.from({ length: 30 }, (_, index) => `brand ${index} official store`);
+  const long = Array.from({ length: 30 }, (_, index) => `brand ${index} watch`);
   const first = aliExpressQueriesForRule({ aliexpress_keywords: long.join(', ') }, 0);
   assert.equal(first.rotated, true);
   assert.equal(first.queries.length, 20);
-  assert.equal(first.queries[0], 'brand 0 official store');
+  assert.equal(first.queries[0], 'brand 0 watch');
   const second = aliExpressQueriesForRule({ aliexpress_keywords: long.join(', ') }, first.nextCursor);
-  assert.equal(second.queries[0], 'brand 20 official store');
+  assert.equal(second.queries[0], 'brand 20 watch');
 });
 
 test('targeted rules are seeded once and skip brands that are not allow-listed', async () => {
@@ -74,6 +79,7 @@ test('targeted rules are seeded once and skip brands that are not allow-listed',
       updated_at DATETIME
     )
   `);
+  database.run('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME)');
   database.run(
     `INSERT INTO query_rules (name, keywords, is_active) VALUES (?, ?, 1)`,
     [BROAD_RULE_NAME, 'luxury watch, gucci']
@@ -81,16 +87,19 @@ test('targeted rules are seeded once and skip brands that are not allow-listed',
   const db = adapter(database);
   const brands = ['Omega', 'Gucci', 'Coach', 'Fossil', 'Ray-Ban', 'Invicta', 'Michael Kors', 'Prada', 'Saint Laurent', 'Louis Vuitton', 'Tiffany', 'Cartier', 'Bvlgari', 'David Yurman', 'Tom Ford', 'Dior', 'Burberry', 'Miu Miu', 'TAG Heuer', 'Tudor', 'Breitling', 'Longines', 'Grand Seiko', 'Versace'];
   const first = seedTargetedQueryRules(db, brands);
-  const second = seedTargetedQueryRules(db, brands);
   assert.equal(first.deactivatedBroad, 1);
-  assert.equal(second.deactivatedBroad, 0);
   assert.equal(first.inserted, first.names.length);
+  database.run("UPDATE query_rules SET is_active = 0, keywords = 'admin edit' WHERE name = 'Watches - Swiss luxury'");
+  database.run(`UPDATE query_rules SET is_active = 1 WHERE name = ?`, [BROAD_RULE_NAME]);
+  const second = seedTargetedQueryRules(db, brands);
+  assert.equal(second.deactivatedBroad, 0);
   assert.equal(second.inserted, 0);
-  assert.equal(second.updated, first.names.length);
+  assert.equal(second.skipped, first.names.length);
+  assert.equal(second.updated, 0);
 
   const rows = db.all('SELECT name, keywords, is_active, sources, ebay_category_ids, min_discount, max_discount, ebay_sort, aliexpress_keywords FROM query_rules ORDER BY id');
   const broad = rows.find((row) => row.name === BROAD_RULE_NAME);
-  assert.equal(Number(broad.is_active), 0);
+  assert.equal(Number(broad.is_active), 1);
   for (const name of first.names) {
     assert.equal(rows.filter((row) => row.name === name).length, 1);
   }
@@ -98,20 +107,95 @@ test('targeted rules are seeded once and skip brands that are not allow-listed',
   assert.doesNotMatch(joined, /bulova|tory|marc jacobs|longchamp|swarovski/);
   const swiss = rows.find((row) => row.name === 'Watches - Swiss luxury');
   assert.equal(swiss.ebay_category_ids, '31387');
+  assert.equal(swiss.keywords, 'admin edit');
+  assert.equal(Number(swiss.is_active), 0);
   assert.equal(Number(swiss.min_discount), 20);
-  assert.equal(Number(swiss.max_discount), 80);
+  assert.equal(Number(swiss.max_discount), 70);
   assert.equal(swiss.sources, 'both');
   assert.equal(swiss.ebay_sort, 'newlyListed');
-  assert.match(swiss.keywords, /omega watch/);
   const ali = rows.find((row) => row.name === 'AliExpress official stores');
   assert.equal(ali.sources, 'aliexpress');
-  assert.match(ali.aliexpress_keywords, /^Fossil official store,/);
-  assert.match(ali.aliexpress_keywords, /coach official store wallet/i);
+  assert.match(ali.aliexpress_keywords, /^Fossil watch,/);
+  assert.match(ali.aliexpress_keywords, /Coach wallet/);
+  assert.equal(isLegacyOfficialStoreList(ali.aliexpress_keywords), false);
+  const legacy = aliExpressQueriesForRule({ aliexpress_keywords: 'Fossil official store, Coach official store' }, 0, brands);
+  assert.equal(legacy.queries[0], 'Fossil watch');
+  assert.equal(legacy.queries.includes('Fossil official store'), false);
   const definitions = targetedRuleDefinitions(brands);
   assert.equal(definitions.length, 7);
-  const official = officialStoreQueries(['Fossil', 'Rolex']);
-  assert.equal(official[0], 'Fossil official store');
-  assert.ok(official.includes('Rolex official store watch'));
+  const plain = plainBrandQueries(['Fossil', 'Rolex']);
+  assert.equal(plain[0], 'Fossil watch');
+  assert.ok(plain.includes('Rolex sunglasses'));
+});
+
+test('eBay paging follows the raw result count, not the filtered count', () => {
+  assert.equal(shouldFetchNextEbayPage(100, 100), true);
+  assert.equal(shouldFetchNextEbayPage(40, 100), false);
+  assert.equal(shouldFetchNextEbayPage(0, 100), false);
+});
+
+test('the same rule is skipped while another rule waits for the global queue', async () => {
+  const queue = new RuleRunQueue();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let started = 0;
+  const first = queue.enqueue('jewelry', async () => {
+    started += 1;
+    await gate;
+    return 'first';
+  });
+  const overlap = await queue.enqueue('jewelry', async () => 'again');
+  assert.equal(overlap.skipped, true);
+  let secondStarted = false;
+  const other = queue.enqueue('sunglasses', async () => {
+    secondStarted = true;
+    return 'other';
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(secondStarted, false);
+  assert.equal(started, 1);
+  release();
+  assert.equal(await first, 'first');
+  assert.equal(await other, 'other');
+  assert.equal(secondStarted, true);
+});
+
+test('homepage caps sunglasses and a single brand, and still fills a short page', () => {
+  const deals = [];
+  for (const brand of ['Gucci', 'Prada']) {
+    for (let i = 0; i < 10; i++) deals.push({ id: `${brand}-s${i}`, title: `${brand} sunglasses`, category_name: 'Sunglasses' });
+  }
+  for (const brand of ['Omega', 'Fossil', 'Cartier', 'Tudor', 'Longines']) {
+    for (let i = 0; i < 10; i++) deals.push({ id: `${brand}-w${i}`, title: `${brand} watch`, category_name: 'Watches' });
+  }
+  const mixed = diversifyDeals(deals, {
+    brands: ['Gucci', 'Prada', 'Omega', 'Fossil', 'Cartier', 'Tudor', 'Longines'],
+    pageSize: 20
+  });
+  const page = mixed.slice(0, 20);
+  const sunglasses = page.filter(isSunglassesDeal).length;
+  assert.ok(sunglasses <= 6, `sunglasses ${sunglasses}`);
+  for (const brand of ['Gucci', 'Omega', 'Fossil']) {
+    const count = page.filter((deal) => deal.title.toLowerCase().startsWith(brand.toLowerCase())).length;
+    assert.ok(count <= 3, `${brand} ${count}`);
+  }
+  assert.equal(page.length, 20);
+
+  const onlySun = Array.from({ length: 30 }, (_, i) => ({ id: i, title: 'Gucci sunglasses', category_name: 'Sunglasses' }));
+  const filled = diversifyDeals(onlySun, { brands: ['Gucci'], pageSize: 10 });
+  assert.equal(filled.length, 10);
+});
+
+test('an AliExpress shop is official only from an API flag or the brand store name', () => {
+  assert.equal(aliExpressOfficialFlag({ shop_id: '1', shop_url: 'https://example.test', product_title: 'Fossil watch' }), false);
+  assert.equal(aliExpressOfficialFlag({ is_official: true, shop_id: '1' }), true);
+  assert.equal(shopNameIsBrandStore('Fossil Official Store', ['Fossil', 'Coach']), true);
+  assert.equal(shopNameIsBrandStore('Shop1105815695 Store', ['Fossil']), false);
+  assert.equal(shopNameIsBrandStore('STORMKID OLF LLC Store', ['Fossil']), false);
+  assert.equal(shopNameIsBrandStore('Dingchuang Optical Store', ['Ray-Ban']), false);
 });
 
 test('seven-day cleanup leaves a deal a rule refreshed today', async () => {

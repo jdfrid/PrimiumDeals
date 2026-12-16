@@ -1,4 +1,6 @@
 import { prepare } from '../config/database.js';
+import { brandsForSetting } from '../services/dealCuration.js';
+import { diversifyDeals } from '../services/catalogDiversity.js';
 
 export const getDeals = (req, res) => {
   const { page = 1, limit = 20, category, minDiscount = 0, search, active = 1 } = req.query;
@@ -134,6 +136,7 @@ export const getPublicDeals = (req, res) => {
   }
   
   const { count } = prepare(countSql).get(...params);
+  const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all');
 
   // Seed is interpolated into ORDER BY, so it must be an integer.
   const parsedSeed = Number.parseInt(seed, 10);
@@ -160,15 +163,37 @@ export const getPublicDeals = (req, res) => {
       sql += featuredOrder;
       break;
   }
-  sql += ' LIMIT ? OFFSET ?';
-  params.push(parseInt(limit), offset);
-  const deals = prepare(sql).all(...params);
-
   const responseSeed = sort === 'random' ? randomSeed : undefined;
+  const pageNumber = parseInt(page, 10) || 1;
+  const pageSize = parseInt(limit, 10) || 50;
+
+  if (homepageMix) {
+    const ordered = prepare(sql).all(...params);
+    const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+    const mixed = diversifyDeals(ordered, {
+      brands: brandsForSetting(brandRow),
+      pageSize
+    });
+    const start = (pageNumber - 1) * pageSize;
+    return res.json({
+      deals: mixed.slice(start, start + pageSize),
+      pagination: {
+        page: pageNumber,
+        limit: pageSize,
+        total: mixed.length,
+        pages: Math.max(1, Math.ceil(mixed.length / pageSize))
+      },
+      seed: responseSeed
+    });
+  }
+
+  sql += ' LIMIT ? OFFSET ?';
+  params.push(pageSize, offset);
+  const deals = prepare(sql).all(...params);
 
   res.json({ 
     deals, 
-    pagination: { page: parseInt(page), limit: parseInt(limit), total: count, pages: Math.ceil(count / limit) },
+    pagination: { page: pageNumber, limit: pageSize, total: count, pages: Math.ceil(count / pageSize) },
     seed: responseSeed
   });
 };

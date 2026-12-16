@@ -171,8 +171,16 @@ test('eBay keeps new listings from reputable sellers and rejects steep discounts
   assert.equal(ebayRejectionReason(item), 'seller');
   assert.equal(ebayRejectionReason({ ...item, condition: 'Pre-owned', seller: { topRated: true } }), 'condition');
   assert.equal(ebayRejectionReason({ ...item, title: 'Rolex no box no papers', seller: { topRated: true } }), 'junk');
-  assert.equal(ebayRejectionReason({ ...item, discountPercent: 80, seller: { topRated: true } }), null);
-  assert.equal(ebayRejectionReason({ ...item, discountPercent: 81, seller: { topRated: true } }), 'discount');
+  assert.equal(ebayRejectionReason({ ...item, discountPercent: 70, seller: { topRated: true } }), null);
+  assert.equal(ebayRejectionReason({ ...item, discountPercent: 71, seller: { topRated: true } }), 'discount');
+  assert.equal(
+    listingRejectionReason({ title: 'Fossil Grant casual style watch', condition: 'New', brands }),
+    null
+  );
+  assert.equal(
+    listingRejectionReason({ title: 'Rolex style Submariner', condition: 'New', brands }),
+    'junk'
+  );
   assert.equal(
     listingRejectionReason({
       title: 'Rolex Submariner AAA mirror',
