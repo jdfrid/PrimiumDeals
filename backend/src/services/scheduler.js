@@ -9,6 +9,7 @@ import { applyCatalogCuration, aliexpressRejectionReason, brandsForSetting, titl
 import {
   aliExpressCursorKey,
   aliExpressQueriesForRule,
+  aliExpressQueryPriceBounds,
   dealActionForRule,
   GLOBAL_MAX_DISCOUNT,
   ruleSources,
@@ -286,11 +287,12 @@ class Scheduler {
         const aliFetchStats = { apiRows: 0, unpricedOrLowDiscount: 0, shops: new Map() };
         for (const keyword of aliKeywords) {
           try {
+            const priceBounds = aliExpressQueryPriceBounds(keyword, ruleMinPrice, ruleMaxPrice);
             const items = await aliexpressService.searchProducts({
               stats: aliFetchStats,
               keywords: keyword,
-              minPrice: ruleMinPrice,
-              maxPrice: ruleMaxPrice,
+              minPrice: priceBounds.minPrice,
+              maxPrice: priceBounds.maxPrice,
               minDiscount: ruleMinDiscount,
               categoryIds: rule.aliexpress_category_ids || '',
               sort: rule.aliexpress_sort || ''
@@ -336,12 +338,12 @@ class Scheduler {
       const sourceStats = {};
       const statsFor = (source) => {
         if (!sourceStats[source]) {
-          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0, brandCap: 0 };
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, homage: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0, maxDiscount: 0, brandCap: 0 };
         }
         return sourceStats[source];
       };
       for (const item of allItems) statsFor(item.source || 'ebay').fetched++;
-      const aliSamples = { junk: [], brand: [], seller: [], condition: [], discount: [] };
+      const aliSamples = { junk: [], homage: [], brand: [], seller: [], condition: [], discount: [] };
       const sunglassesSavedByBrand = new Map();
 
       if (!errorMessage && itemsFound === 0 && searchErrors.length > 0) {
@@ -501,7 +503,7 @@ class Scheduler {
 
       for (const [source, stats] of Object.entries(sourceStats)) {
         console.log(
-          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}, brandCap ${stats.brandCap}`
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, homage ${stats.homage}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}, maxDiscount ${stats.maxDiscount}, brandCap ${stats.brandCap}`
         );
       }
       for (const [reason, rows] of Object.entries(aliSamples)) {

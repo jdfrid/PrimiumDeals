@@ -1,4 +1,4 @@
-import { DEFAULT_LUXURY_BRANDS, GLOBAL_MAX_DISCOUNT } from './dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_MIN_PRICE, DEFAULT_LUXURY_BRANDS, GLOBAL_MAX_DISCOUNT } from './dealCuration.js';
 
 export { GLOBAL_MAX_DISCOUNT };
 export const BROAD_RULE_NAME = 'Luxury deals (broad)';
@@ -13,6 +13,24 @@ const EBAY_SORTS = new Set(['newlyListed', 'endingSoonest', 'price', 'distance']
 const ALIEXPRESS_SORTS = new Set(['LAST_VOLUME_DESC', 'LAST_VOLUME_ASC', 'SALE_PRICE_ASC', 'SALE_PRICE_DESC']);
 const SOURCES = new Set(['ebay', 'aliexpress', 'both']);
 const PRIORITY_OFFICIAL_BRANDS = ['Fossil', 'Michael Kors', 'Coach', 'Ray-Ban', 'Invicta'];
+
+/** Searched on every run of a sources=aliexpress rule. Not rotated away. */
+export const ALIEXPRESS_GENUINE_QUERIES = [
+  'OLEVS watch',
+  'OLEVS Official Store',
+  'Pagani Design watch',
+  'Pagani Design Official Store',
+  'BERNY watch',
+  'BERNY Official Store',
+  'BAGSMART backpack',
+  'BAGSMART Official Store',
+  'Tigernu backpack',
+  'Tigernu Official Store',
+  'Hannah Martin watch',
+  'Hannah Martin Official Store',
+  'OUPINKE watch',
+  'OUPINKE Official Store'
+];
 const PRODUCT_KINDS = ['watch', 'bag', 'sunglasses', 'wallet'];
 const ALIEXPRESS_QUERIES_PER_RUN = 20;
 const ALIEXPRESS_ROTATE_AFTER = 24;
@@ -131,7 +149,38 @@ export function plainBrandQueries(brands) {
   return queries;
 }
 
+export function isGenuineAliExpressQuery(keyword) {
+  const key = fold(keyword);
+  return ALIEXPRESS_GENUINE_QUERIES.some((query) => fold(query) === key);
+}
+
+/**
+ * Genuine-brand queries use at least the official-store price floor.
+ * Other queries keep the rule bounds. A max below that floor is raised so $30 is inside the window.
+ */
+export function aliExpressQueryPriceBounds(keyword, minPrice = 0, maxPrice = 0) {
+  if (!isGenuineAliExpressQuery(keyword)) return { minPrice, maxPrice };
+  const floor = Number(minPrice);
+  const base = Number.isFinite(floor) ? floor : 0;
+  const min = Math.max(base, ALIEXPRESS_OFFICIAL_MIN_PRICE);
+  const cap = Number(maxPrice);
+  const max = Number.isFinite(cap) && cap > 0 && cap < min ? min : maxPrice;
+  return { minPrice: min, maxPrice: max };
+}
+
+function withGenuineAliExpressQueries(planned) {
+  const keys = new Set(ALIEXPRESS_GENUINE_QUERIES.map((query) => fold(query)));
+  const rest = planned.queries.filter((query) => !keys.has(fold(query)));
+  return { ...planned, queries: [...ALIEXPRESS_GENUINE_QUERIES, ...rest] };
+}
+
 export function aliExpressQueriesForRule(rule = {}, cursor = 0, brands = []) {
+  const planned = planAliExpressQueries(rule, cursor, brands);
+  if (String(rule.sources || '').trim().toLowerCase() !== 'aliexpress') return planned;
+  return withGenuineAliExpressQueries(planned);
+}
+
+function planAliExpressQueries(rule = {}, cursor = 0, brands = []) {
   const explicit = splitCommaList(rule.aliexpress_keywords);
   const list = isLegacyOfficialStoreList(rule.aliexpress_keywords)
     ? plainBrandQueries(brands)

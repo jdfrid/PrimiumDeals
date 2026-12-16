@@ -26,6 +26,24 @@ export const DEFAULT_LUXURY_BRANDS = [
 /** Brands added after the first allow-list seed. Startup appends any that are missing. */
 export const OWNER_ALLOWLIST_ADDITIONS = ['Invicta', 'Michael Kors', 'Coach', 'Ray-Ban', 'Fossil'];
 
+/**
+ * Real brands that sell from their own AliExpress official stores.
+ * Not part of the eBay luxury allow-list. LIGE is omitted: the shop in the
+ * logs was a dropshipping store, not the brand's own official store.
+ */
+export const ALIEXPRESS_OFFICIAL_BRANDS = [
+  'OLEVS',
+  'Pagani Design',
+  'BERNY',
+  'BAGSMART',
+  'Tigernu',
+  'Hannah Martin',
+  'OUPINKE'
+];
+
+/** Lowest current price for a deal accepted through ALIEXPRESS_OFFICIAL_BRANDS. */
+export const ALIEXPRESS_OFFICIAL_MIN_PRICE = 30;
+
 /** Reject a real discount above this. Per-rule caps cannot go higher. */
 export const GLOBAL_MAX_DISCOUNT = 70;
 
@@ -232,18 +250,76 @@ function isOfficialAliExpress({ shopName, official, brands }) {
   return shopNameIsBrandStore(shopName, brands);
 }
 
+function homageTermPattern(term) {
+  const body = String(term || '')
+    .toLowerCase()
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/-/g, '[-\\s]?')
+    .replace(/\s+/g, '[-\\s]?');
+  return new RegExp(`(?:^|[^a-z0-9])${body}(?:[^a-z0-9]|$)`, 'i');
+}
+
+/** Luxury names, model names, and homage wording. Whole words only, on the folded title. */
+const ALIEXPRESS_HOMAGE_PATTERNS = [
+  'Rolex', 'Submariner', 'Sub', 'Daytona', 'GMT', 'Datejust', 'Day-Date', 'Explorer', 'Yacht-Master', 'Oyster',
+  'Omega', 'Seamaster', 'Speedmaster', 'Planet Ocean', 'Aqua Terra', 'Patek', 'Philippe', 'Nautilus', 'Aquanaut',
+  'Audemars', 'Royal Oak', 'Cartier', 'Tank', 'Santos', 'Ballon Bleu', 'Hublot', 'Big Bang', 'Tudor', 'Black Bay',
+  'Breitling', 'Navitimer', 'Panerai', 'Luminor', 'IWC', 'Portugieser', 'Jaeger', 'Blancpain', 'Fifty Fathoms',
+  'Vacheron', 'Richard Mille', 'Seiko mod', 'Seiko', 'Grand Seiko', 'Casio', 'G-Shock', 'Citizen', 'Tissot',
+  'Longines', 'Oris', 'Zenith', 'Tag Heuer', 'Bulgari', 'Bvlgari', 'mod', 'mods', 'custom', 'Louis Vuitton', 'LV',
+  'Gucci', 'Chanel', 'Hermes', 'Prada', 'Dior', 'homage', 'inspired', 'replica', 'AAA', 'mirror', 'clone', 'style',
+  'copy', 'fake', 'luxury brand'
+].map(homageTermPattern).concat([
+  /(?:^|[^a-z0-9])bell(?:[\s-]+(?:and|&)[\s-]+|[\s-]+)ross(?:[^a-z0-9]|$)/i,
+  /(?:^|[^a-z0-9])1\s*:\s*1(?:[^a-z0-9]|$)/i
+]);
+
+export function hasAliExpressHomage(title) {
+  const folded = fold(title);
+  return ALIEXPRESS_HOMAGE_PATTERNS.some((pattern) => pattern.test(folded));
+}
+
+function shopHasOfficialOrFlagship(shopName) {
+  const shop = fold(shopName).replace(/[^a-z0-9]+/g, ' ');
+  return /\bofficial\b/.test(shop) || /\bflagship\b/.test(shop);
+}
+
 /**
- * AliExpress: brand must be in the title, and the shop must be that brand or marked official.
- * Counterfeit wording and discounts over the global cap still fail. Zero matches is acceptable.
+ * New-brand path only. Undefined when the title names none of those brands.
+ * The generic official API flag is not consulted. The shop must be that same
+ * brand plus filler words, and it must say official or flagship.
+ */
+function genuineAliExpressBrandRejection({ title, shopName, currentPrice }) {
+  const titled = ALIEXPRESS_OFFICIAL_BRANDS.filter((brand) => titleMatchesBrand(title, [brand]));
+  if (!titled.length) return undefined;
+  if (hasAliExpressHomage(title)) return 'homage';
+  const price = Number(currentPrice);
+  if (!Number.isFinite(price) || price < ALIEXPRESS_OFFICIAL_MIN_PRICE) return 'price';
+  const ownStore = titled.some(
+    (brand) => shopNameIsBrandStore(shopName, [brand]) && shopHasOfficialOrFlagship(shopName)
+  );
+  if (!ownStore) return 'seller';
+  return null;
+}
+
+/**
+ * AliExpress: a luxury allow-list brand must be in the title, and the shop must be
+ * that brand or marked official. A separate official-store list can pass only when
+ * the title and the shop are the same brand and the title is not a homage.
+ * Counterfeit wording and discounts over the global cap still fail.
  */
 export function aliexpressRejectionReason({ title, condition, brands, shopName, official, discountPercent, originalPrice, currentPrice }) {
   if (!isNewRetailCondition(condition || 'New')) return 'condition';
   const name = `${title || ''} ${shopName || ''}`;
   if (TITLE_JUNK.some((pattern) => pattern.test(name)) || hasCounterfeitStyle(title, brands)) return 'junk';
   if (isSteepDiscount({ discountPercent, originalPrice, currentPrice })) return 'discount';
-  if (!brands || brands.length === 0 || !titleMatchesBrand(title, brands)) return 'brand';
-  if (!isOfficialAliExpress({ shopName, official, brands })) return 'seller';
-  return null;
+  if (brands && brands.length > 0 && titleMatchesBrand(title, brands)) {
+    if (!isOfficialAliExpress({ shopName, official, brands })) return 'seller';
+    return null;
+  }
+  const genuine = genuineAliExpressBrandRejection({ title, shopName, currentPrice });
+  if (genuine !== undefined) return genuine;
+  return 'brand';
 }
 
 /** "<brand> watch|bag|sunglasses" queries, skipping duplicate and very short names. */
