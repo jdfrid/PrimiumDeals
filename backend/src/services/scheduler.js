@@ -5,7 +5,7 @@ import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
 import aliexpressService from './aliexpressService.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
-import { applyCatalogCuration, brandsForSetting, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
+import { applyCatalogCuration, aliexpressRejectionReason, aliexpressSearchQueries, brandsForSetting, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
 
 /** Comma-separated keywords; falls back when empty so Run never silently skips eBay. */
 function parseRuleKeywords(raw) {
@@ -64,7 +64,64 @@ class Scheduler {
     }
   }
 
-  async executeRule(ruleId) {
+  /**
+   * When AliExpress is configured and the catalog has no active AliExpress rows,
+   * import once in the background. Later restarts leave the nightly cron in charge.
+   */
+  backfillAliExpressIfEmpty() {
+    let aeActive = 0;
+    let ebayActive = 0;
+    try {
+      aeActive = Number(
+        prepare(`SELECT COUNT(*) as c FROM deals WHERE is_active = 1 AND lower(COALESCE(source, 'ebay')) = 'aliexpress'`).get()?.c || 0
+      );
+      ebayActive = Number(
+        prepare(`SELECT COUNT(*) as c FROM deals WHERE is_active = 1 AND lower(COALESCE(source, 'ebay')) = 'ebay'`).get()?.c || 0
+      );
+    } catch (err) {
+      console.warn('Startup import count failed:', err.message);
+      return;
+    }
+
+    const aeReady = aliexpressService.isConfigured();
+    const ebayReady = ebayService.isConfigured();
+    const needEbay = ebayReady && ebayActive === 0;
+    const needAe = aeReady && aeActive === 0;
+    if (!aeReady) console.log('🌏 AliExpress startup import skipped (credentials not set)');
+    if (!needEbay && !needAe) {
+      console.log(`Startup import skipped (${ebayActive} active eBay, ${aeActive} active AliExpress).`);
+      return;
+    }
+
+    const rule = prepare('SELECT id, name FROM query_rules WHERE is_active = 1 ORDER BY id LIMIT 1').get();
+    if (!rule) {
+      console.warn('No active query rule. Skipping startup import.');
+      return;
+    }
+
+    // A safety pass can deactivate every stored eBay row. Refill from Browse in the
+    // background so the catalog is not empty until the nightly run. AliExpress stays
+    // a one-time import and is skipped once any active AliExpress deal exists.
+    if (needEbay) {
+      console.log(`No active eBay deals. Background import via "${rule.name}".`);
+      setImmediate(() => {
+        this.executeRule(rule.id).catch((err) => {
+          console.error('Startup import failed:', err.message);
+        });
+      });
+      return;
+    }
+
+    console.log(`🌏 No active AliExpress deals. Background import via "${rule.name}".`);
+    setImmediate(() => {
+      this.executeRule(rule.id, { onlyAliExpress: true }).catch((err) => {
+        console.error('🌏 AliExpress startup import failed:', err.message);
+      });
+    });
+  }
+
+  async executeRule(ruleId, options = {}) {
+    const onlyAliExpress = options.onlyAliExpress === true;
     const rule = prepare('SELECT * FROM query_rules WHERE id = ?').get(ruleId);
     if (!rule) return { success: false, itemsFound: 0, itemsAdded: 0, itemsUpdated: 0, itemsRemoved: 0, error: 'Rule not found' };
 
@@ -99,7 +156,7 @@ class Scheduler {
       const aliexpressEnabled = aliexpressService.isConfigured() && aliexpressAllowed;
 
       // === EBAY SEARCH ===
-      if (ebayEnabled) {
+      if (!onlyAliExpress && ebayEnabled) {
         console.log(`\n${'🔍'.repeat(25)}`);
         console.log(`🔍 EBAY SEARCH - ${keywords.length} keywords to search`);
         console.log(`📋 Keywords list: ${keywords.slice(0, 10).join(', ')}${keywords.length > 10 ? '...' : ''}`);
@@ -143,7 +200,7 @@ class Scheduler {
       }
 
       // === BANGGOOD SEARCH ===
-      if (banggoodEnabled) {
+      if (!onlyAliExpress && banggoodEnabled) {
         console.log(`🛒 Searching Banggood for ${keywords.length} keywords...`);
 
         for (const keyword of keywords) {
@@ -174,8 +231,11 @@ class Scheduler {
       }
 
       if (aliexpressEnabled) {
-        console.log(`🌏 AliExpress search for ${keywords.length} keyword(s), tracking id ${aliexpressService.trackingId}`);
-        for (const keyword of keywords) {
+        const brandQueries = aliexpressSearchQueries(luxuryBrands);
+        const aliKeywords = brandQueries.length > 0 ? brandQueries : keywords;
+        console.log(`🌏 AliExpress search for ${aliKeywords.length} brand keyword(s), tracking id ${aliexpressService.trackingId}`);
+        console.log(`🌏 AliExpress keywords: ${aliKeywords.slice(0, 8).join(' | ')}${aliKeywords.length > 8 ? ' | ...' : ''}`);
+        for (const keyword of aliKeywords) {
           try {
             const items = await aliexpressService.searchProducts({
               keywords: keyword,
@@ -211,7 +271,7 @@ class Scheduler {
       const sourceStats = {};
       const statsFor = (source) => {
         if (!sourceStats[source]) {
-          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, price: 0, minDiscount: 0 };
+          sourceStats[source] = { fetched: 0, saved: 0, brand: 0, junk: 0, condition: 0, seller: 0, discount: 0, price: 0, minDiscount: 0 };
         }
         return sourceStats[source];
       };
@@ -252,13 +312,41 @@ class Scheduler {
           // Check for existing deal (using ebay_item_id field for both sources for backward compatibility)
           const existingDeal = prepare('SELECT id, current_price, discount_percent FROM deals WHERE ebay_item_id = ? OR source_item_id = ?').get(itemId, itemId);
 
-          const rejection = listingRejectionReason({
-            title: item.title,
-            condition: item.condition,
-            brands: luxuryBrands
-          });
+          const rejection = source === 'aliexpress'
+            ? aliexpressRejectionReason({
+                title: item.title,
+                condition: item.condition,
+                brands: luxuryBrands,
+                shopName: item.sellerName,
+                official: item.official,
+                discountPercent: item.discountPercent,
+                originalPrice: item.originalPrice,
+                currentPrice: item.currentPrice
+              })
+            : source === 'ebay'
+              ? ebayRejectionReason({
+                  title: item.title,
+                  condition: item.condition,
+                  brands: luxuryBrands,
+                  discountPercent: item.discountPercent,
+                  originalPrice: item.originalPrice,
+                  currentPrice: item.currentPrice,
+                  seller: {
+                    feedbackPercent: item.sellerFeedbackPercent,
+                    feedbackScore: item.sellerFeedbackScore,
+                    topRated: item.topRated
+                  }
+                })
+              : listingRejectionReason({
+                  title: item.title,
+                  condition: item.condition,
+                  brands: luxuryBrands,
+                  discountPercent: item.discountPercent,
+                  originalPrice: item.originalPrice,
+                  currentPrice: item.currentPrice
+                });
           if (rejection) {
-            if (rejection === 'brand') stats.brand++;
+            if (stats[rejection] != null) stats[rejection]++;
             else stats.junk++;
             if (existingDeal) {
               prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
@@ -304,6 +392,17 @@ class Scheduler {
               }
             }
           }
+          if (source === 'aliexpress' || source === 'ebay') {
+            prepare(
+              'UPDATE deals SET seller_name = ?, seller_rating = ?, seller_feedback_score = ?, seller_top_rated = ? WHERE source_item_id = ?'
+            ).run(
+              item.sellerName || null,
+              item.sellerFeedbackPercent ?? null,
+              item.sellerFeedbackScore ?? null,
+              item.topRated ? 1 : 0,
+              itemId
+            );
+          }
         } catch (err) {
           console.error('Error saving deal:', err.message, itemId || item.title?.slice(0, 40));
         }
@@ -311,7 +410,7 @@ class Scheduler {
 
       for (const [source, stats] of Object.entries(sourceStats)) {
         console.log(
-          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, price ${stats.price}, minDiscount ${stats.minDiscount}`
+          `📊 ${source}: fetched ${stats.fetched}, saved ${stats.saved}, dropped brand ${stats.brand}, junk ${stats.junk}, condition ${stats.condition}, seller ${stats.seller}, discount ${stats.discount}, price ${stats.price}, minDiscount ${stats.minDiscount}`
         );
       }
 
@@ -337,14 +436,13 @@ class Scheduler {
 
       try {
         const catalogRows = prepare(
-          'SELECT id, title, condition, image_url, is_active, discount_percent, has_real_discount, created_at FROM deals'
+          'SELECT id, title, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
         ).all();
         const curated = applyCatalogCuration(getDb(), catalogRows, luxuryBrands);
-        if (curated.deactivated || curated.duplicates || curated.images) {
-          console.log(
-            `🧹 Curation: deactivated ${curated.deactivated}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
-          );
-        }
+        const reasons = Object.entries(curated.byReason || {}).map(([reason, count]) => `${reason} ${count}`).join(', ');
+        console.log(
+          `🧹 Curation: deactivated ${curated.deactivated}${reasons ? ` (${reasons})` : ''}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
+        );
       } catch (curateErr) {
         console.warn('applyCatalogCuration:', curateErr.message || curateErr);
       }

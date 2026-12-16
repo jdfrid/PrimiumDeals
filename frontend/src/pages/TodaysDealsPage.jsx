@@ -5,6 +5,7 @@ import api from '../services/api';
 import { getDealShareUrl } from '../utils/dealShareUrl';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
+import SourceBadge from '../components/SourceBadge';
 
 function DealCard({ deal, onShare }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -21,12 +22,15 @@ function DealCard({ deal, onShare }) {
             loading="lazy"
           />
           {showDiscount && (
-            <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
+            <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
               -{deal.discount_percent}%
             </div>
           )}
-          <div className="absolute top-2 right-2 bg-green-500 text-white px-2 py-1 rounded-lg text-xs font-medium shadow">
+          <div className="absolute top-2 end-2 bg-green-500 text-white px-2 py-1 rounded-lg text-xs font-medium shadow">
             NEW
+          </div>
+          <div className="absolute bottom-2 end-2 max-w-[46%]">
+            <SourceBadge source={deal.source} />
           </div>
         </div>
         <div className="p-4">

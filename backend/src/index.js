@@ -156,15 +156,14 @@ function curateExistingCatalog() {
     const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
     const brands = brandsForSetting(brandRow);
     const rows = prepare(
-      'SELECT id, title, condition, image_url, is_active, discount_percent, has_real_discount, created_at FROM deals'
+      'SELECT id, title, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
     ).all();
     const curated = applyCatalogCuration(getDb(), rows, brands);
-    if (curated.deactivated || curated.duplicates || curated.images) {
-      saveDatabase();
-      console.log(
-        `✅ Curation: deactivated ${curated.deactivated}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
-      );
-    }
+    if (curated.deactivated || curated.duplicates || curated.images) saveDatabase();
+    const reasons = Object.entries(curated.byReason || {}).map(([reason, count]) => `${reason} ${count}`).join(', ');
+    console.log(
+      `✅ Curation: deactivated ${curated.deactivated}${reasons ? ` (${reasons})` : ''}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
+    );
   } catch (e) {
     console.warn('curateExistingCatalog:', e.message || e);
   }
@@ -196,6 +195,7 @@ async function runDeferredInit() {
   await initializeSampleDeals();
   curateExistingCatalog();
   scheduler.init();
+  scheduler.backfillAliExpressIfEmpty();
   console.log('✅ Deferred init (admin seed, scheduler) finished');
 }
 

@@ -112,6 +112,8 @@ export function mapAffiliateProduct(product, { minDiscount = 0, trackingId = 'de
     needsAffiliateLink: !promotionLink && !!detailUrl,
     categoryId: String(product.second_level_category_id || product.first_level_category_id || ''),
     categoryName: product.second_level_category_name || product.first_level_category_name || '',
+    sellerName: product.shop_name || product.store_name || product.shop_title || '',
+    official: product.official === true || product.is_official === true || product.official_store === true || product.shop_type === 'official',
     trackingId
   };
 }

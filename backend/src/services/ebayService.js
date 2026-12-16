@@ -308,6 +308,7 @@ class EbayService {
           const categoryId = category.categoryId || item.categoryId || '';
           const categoryName = category.categoryName || item.categoryPath || '';
           
+          const seller = item.seller || {};
           results.push({
             ebayItemId: item.itemId || '',
             title: item.title || '',
@@ -317,7 +318,11 @@ class EbayService {
             discountPercent: priced.discountPercent,
             hasRealDiscount: priced.hasRealDiscount,
             currency: item.price?.currency || 'USD',
-            condition: item.condition || 'Unknown',
+            condition: item.condition || '',
+            sellerName: seller.username || '',
+            sellerFeedbackPercent: seller.feedbackPercentage,
+            sellerFeedbackScore: seller.feedbackScore,
+            topRated: item.topRatedBuyingExperience === true,
             ebayUrl: item.itemWebUrl || item.itemAffiliateWebUrl || '',
             categoryId: categoryId,
             categoryName: categoryName
