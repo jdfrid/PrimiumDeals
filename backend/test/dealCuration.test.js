@@ -4,6 +4,7 @@ import {
   DEFAULT_LUXURY_BRANDS,
   listingRejectionReason,
   parseBrandList,
+  syncAllowList,
   upgradeEbayImageUrl,
   normalizeTitle,
   titleMatchesBrand
@@ -22,12 +23,23 @@ test('keeps a complete luxury listing and rejects parts, replicas, and off-list 
   );
   assert.equal(
     listingRejectionReason({
-      title: 'Invicta Pro Diver 8926',
+      title: 'Casio G-Shock',
       condition: 'New',
       brands
     }),
     'brand'
   );
+  for (const title of [
+    'Invicta Pro Diver 8926',
+    'Michael Kors Lexington watch',
+    'Coach Tabby shoulder bag',
+    'Ray-Ban Aviator',
+    'Ray Ban Wayfarer',
+    'Rayban Clubmaster',
+    'Fossil Grant chronograph'
+  ]) {
+    assert.equal(listingRejectionReason({ title, condition: 'New', brands }), null, title);
+  }
   assert.equal(
     listingRejectionReason({
       title: 'Rolex Submariner watch band',
@@ -60,6 +72,16 @@ test('keeps a complete luxury listing and rejects parts, replicas, and off-list 
     }),
     'junk'
   );
+});
+
+test('a saved allow-list gains the owner brands without replacing a cleared list', () => {
+  const synced = syncAllowList('Rolex\nOmega');
+  for (const brand of ['Invicta', 'Michael Kors', 'Coach', 'Ray-Ban', 'Fossil']) {
+    assert.equal(synced.includes(brand), true, brand);
+  }
+  assert.equal(synced.startsWith('Rolex\nOmega'), true);
+  assert.equal(syncAllowList(''), '');
+  assert.equal(syncAllowList('Rolex\nInvicta\nMichael Kors\nCoach\nRay-Ban\nFossil'), 'Rolex\nInvicta\nMichael Kors\nCoach\nRay-Ban\nFossil');
 });
 
 test('an empty allow-list does not filter by brand', () => {
