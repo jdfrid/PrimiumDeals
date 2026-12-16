@@ -44,6 +44,7 @@ import { initDatabase, prepare, getDb, saveDatabase } from './config/database.js
 import { bootstrapEmptyDatabaseWithSamples } from './services/sampleDealsSeed.js';
 import { bootstrapInitialAdmin } from './services/adminBootstrap.js';
 import { clearFabricatedDiscounts } from './services/dealPricing.js';
+import { applyCatalogCuration, brandsForSetting } from './services/dealCuration.js';
 import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 
@@ -129,6 +130,25 @@ async function initializeSampleDeals() {
   }
 }
 
+function curateExistingCatalog() {
+  try {
+    const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+    const brands = brandsForSetting(brandRow);
+    const rows = prepare(
+      'SELECT id, title, condition, image_url, is_active, discount_percent, has_real_discount, created_at FROM deals'
+    ).all();
+    const curated = applyCatalogCuration(getDb(), rows, brands);
+    if (curated.deactivated || curated.duplicates || curated.images) {
+      saveDatabase();
+      console.log(
+        `✅ Curation: deactivated ${curated.deactivated}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
+      );
+    }
+  } catch (e) {
+    console.warn('curateExistingCatalog:', e.message || e);
+  }
+}
+
 /** Drop invented 10%/15% strikethrough prices left by the old import fallback. */
 function repairFabricatedDiscounts() {
   try {
@@ -153,6 +173,7 @@ async function runDeferredInit() {
   initializeDefaultRule();
   repairFabricatedDiscounts();
   await initializeSampleDeals();
+  curateExistingCatalog();
   scheduler.init();
   console.log('✅ Deferred init (admin seed, scheduler) finished');
 }

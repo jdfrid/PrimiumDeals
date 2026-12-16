@@ -2,6 +2,7 @@
 // https://developer.ebay.com/api-docs/buy/browse/overview.html
 
 import { resolveMarketplacePrice } from './dealPricing.js';
+import { upgradeEbayImageUrl } from './dealCuration.js';
 
 const BROWSE_API_BASE = 'https://api.ebay.com/buy/browse/v1/item_summary/search';
 const OAUTH_URL = 'https://api.ebay.com/identity/v1/oauth2/token';
@@ -300,7 +301,7 @@ class EbayService {
         });
         if (!priced) continue;
 
-        const imageUrl = item.image?.imageUrl || item.thumbnailImages?.[0]?.imageUrl || '';
+        const imageUrl = upgradeEbayImageUrl(item.image?.imageUrl || item.thumbnailImages?.[0]?.imageUrl || '');
           
           // Get category info from categories array (Browse API structure)
           const category = item.categories?.[0] || {};

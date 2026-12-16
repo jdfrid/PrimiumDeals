@@ -18,7 +18,7 @@ const BRANDS = {
   'louis-vuitton': {
     name: 'Louis Vuitton',
     logo: '👜',
-    description: 'Shop Louis Vuitton handbags, wallets, and accessories. Authentic LV items at up to 60% off retail prices.',
+    description: 'Shop Louis Vuitton handbags, wallets, and accessories from verified listings.',
     longDescription: 'Louis Vuitton, founded in 1854, is synonymous with luxury travel and fashion. The iconic LV monogram is recognized worldwide. Find authentic Louis Vuitton bags and accessories at amazing prices.',
     keywords: ['louis vuitton', 'lv bag', 'lv wallet', 'neverfull', 'speedy', 'keepall'],
     category: 'Handbags',
@@ -27,7 +27,7 @@ const BRANDS = {
   'gucci': {
     name: 'Gucci',
     logo: '✨',
-    description: 'Gucci sale - designer handbags, shoes, and accessories. Up to 70% off authentic Gucci items.',
+    description: 'Gucci handbags, shoes, and accessories. A discount is shown only when the seller published an original price.',
     longDescription: 'Gucci is an Italian luxury fashion house known for its bold designs and the iconic GG logo. From the Dionysus to the Marmont, find your perfect Gucci piece at a fraction of retail.',
     keywords: ['gucci', 'gucci bag', 'gucci belt', 'dionysus', 'marmont', 'gg supreme'],
     category: 'Handbags',
@@ -45,7 +45,7 @@ const BRANDS = {
   'prada': {
     name: 'Prada',
     logo: '👜',
-    description: 'Prada handbags and accessories sale. Authentic Prada items at up to 65% off.',
+    description: 'Prada handbags and accessories from verified listings.',
     longDescription: 'Prada, founded in Milan in 1913, represents Italian luxury at its finest. Known for minimalist elegance and the signature triangle logo, Prada remains a fashion icon.',
     keywords: ['prada', 'prada bag', 'prada wallet', 'saffiano', 'galleria', 'cahier'],
     category: 'Handbags',
@@ -90,7 +90,7 @@ const BRANDS = {
   'balenciaga': {
     name: 'Balenciaga',
     logo: '👜',
-    description: 'Balenciaga sale - City bags, sneakers, and accessories at up to 60% off.',
+    description: 'Balenciaga City bags, sneakers, and accessories from verified listings.',
     longDescription: 'Balenciaga, founded in 1917, has become synonymous with avant-garde fashion. The City bag and Triple S sneakers are modern classics.',
     keywords: ['balenciaga', 'city bag', 'balenciaga sneakers', 'triple s', 'speed trainer'],
     category: 'Handbags',
@@ -168,7 +168,7 @@ export default function BrandPage() {
   const { brandSlug } = useParams();
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('discount');
+  const [sortBy, setSortBy] = useState('featured');
   
   const brand = BRANDS[brandSlug];
   
@@ -177,7 +177,7 @@ export default function BrandPage() {
       loadDeals();
       
       // Update page title
-      document.title = `${brand.name} Sale - Up to 70% Off | Dealsluxy`;
+      document.title = `${brand.name} Sale | Dealsluxy`;
       
       // GA4: Track brand page view
       if (typeof window.gtag === 'function') {
@@ -239,7 +239,7 @@ export default function BrandPage() {
             <span className="text-5xl">{brand.logo}</span>
             <h1 className="text-4xl md:text-5xl font-bold">{brand.name} Sale</h1>
           </div>
-          <p className="text-xl text-white/90 mb-4">Up to 70% Off Authentic {brand.name}</p>
+          <p className="text-xl text-white/90 mb-4">Verified prices on authentic {brand.name}</p>
           <p className="text-white/80 max-w-2xl">{brand.description}</p>
           
           <div className="flex items-center gap-4 mt-6 text-sm text-white/70">
@@ -267,10 +267,11 @@ export default function BrandPage() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
               >
+                <option value="featured">Featured</option>
+                <option value="newest">Newest</option>
                 <option value="discount">Biggest Discount</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
-                <option value="newest">Newest First</option>
               </select>
             </div>
           </div>

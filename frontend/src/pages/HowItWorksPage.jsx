@@ -40,8 +40,8 @@ export default function HowItWorksPage() {
               </div>
               <h3 className="font-bold text-gray-800 mb-2">2. Smart Filtering</h3>
               <p className="text-gray-600 text-sm">
-                We filter results to show only items with real discounts of 20% or more 
-                from verified sellers with good ratings.
+                We keep recognized luxury brands and hide parts, replicas, and lookalikes.
+                A discount is shown only when the seller published an original price.
               </p>
             </div>
             
@@ -91,8 +91,8 @@ export default function HowItWorksPage() {
             <div className="flex items-start gap-4 bg-white rounded-lg p-4 border border-gray-100">
               <CheckCircle className="text-green-500 flex-shrink-0 mt-1" size={20} />
               <div>
-                <h3 className="font-semibold text-gray-800">Minimum 20% Discount</h3>
-                <p className="text-gray-600 text-sm">We only show items with verified discounts of at least 20% off the original price.</p>
+                <h3 className="font-semibold text-gray-800">Verified markdowns</h3>
+                <p className="text-gray-600 text-sm">A strikethrough price appears only when the marketplace published an original price. Otherwise you see the current price on its own.</p>
               </div>
             </div>
             

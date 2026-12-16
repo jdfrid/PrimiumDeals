@@ -4,6 +4,7 @@ import { prepare, saveDatabase, getDb } from '../config/database.js';
 import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
+import { applyCatalogCuration, brandsForSetting, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
 
 /** Comma-separated keywords; falls back when empty so Run never silently skips eBay. */
 function parseRuleKeywords(raw) {
@@ -74,6 +75,8 @@ class Scheduler {
       errorMessage = null;
     const searchErrors = [];
     const newDealIds = [];
+    const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
+    const luxuryBrands = brandsForSetting(brandRow);
     const ruleMinDiscount = rule.min_discount ?? 10;
     const ruleMinPrice = rule.min_price ?? 0;
     const ruleMaxPrice = rule.max_price ?? 10000;
@@ -186,6 +189,7 @@ class Scheduler {
             console.warn('Skipping item without id:', item.title?.slice(0, 60));
             continue;
           }
+          item.imageUrl = upgradeEbayImageUrl(item.imageUrl);
           const itemUrl =
             source === 'ebay' ? ebayService.getAffiliateUrl(item.ebayItemId, item.ebayUrl) : banggoodService.getAffiliateUrl(item.productUrl);
 
@@ -201,6 +205,19 @@ class Scheduler {
 
           // Check for existing deal (using ebay_item_id field for both sources for backward compatibility)
           const existingDeal = prepare('SELECT id, current_price, discount_percent FROM deals WHERE ebay_item_id = ? OR source_item_id = ?').get(itemId, itemId);
+
+          const rejection = listingRejectionReason({
+            title: item.title,
+            condition: item.condition,
+            brands: luxuryBrands
+          });
+          if (rejection) {
+            if (existingDeal) {
+              prepare('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existingDeal.id);
+              itemsRemoved++;
+            }
+            continue;
+          }
 
           if (existingDeal) {
             const meetsMinDiscount = item.discountPercent >= ruleMinDiscount;
@@ -267,6 +284,20 @@ class Scheduler {
         }
       } catch (cleanErr) {
         console.warn('clearFabricatedDiscounts:', cleanErr.message || cleanErr);
+      }
+
+      try {
+        const catalogRows = prepare(
+          'SELECT id, title, condition, image_url, is_active, discount_percent, has_real_discount, created_at FROM deals'
+        ).all();
+        const curated = applyCatalogCuration(getDb(), catalogRows, luxuryBrands);
+        if (curated.deactivated || curated.duplicates || curated.images) {
+          console.log(
+            `🧹 Curation: deactivated ${curated.deactivated}, duplicate titles ${curated.duplicates}, images upgraded ${curated.images}`
+          );
+        }
+      } catch (curateErr) {
+        console.warn('applyCatalogCuration:', curateErr.message || curateErr);
       }
 
       prepare('UPDATE query_rules SET last_run = CURRENT_TIMESTAMP WHERE id = ?').run(ruleId);

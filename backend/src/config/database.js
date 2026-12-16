@@ -1,4 +1,5 @@
 import initSqlJs from 'sql.js';
+import { DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -398,6 +399,11 @@ export async function initDatabase() {
     if (existing.length === 0 || existing[0].values.length === 0) {
       db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('${key}', '${value}')`);
     }
+  }
+
+  const brandSetting = db.exec(`SELECT key FROM settings WHERE key = 'luxury_brands'`);
+  if (brandSetting.length === 0 || brandSetting[0].values.length === 0) {
+    db.run('INSERT INTO settings (key, value) VALUES (?, ?)', ['luxury_brands', DEFAULT_LUXURY_BRANDS.join('\n')]);
   }
 
   try {

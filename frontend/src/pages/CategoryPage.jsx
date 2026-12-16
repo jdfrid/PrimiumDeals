@@ -10,7 +10,7 @@ const CATEGORIES = {
   'watches': {
     name: 'Watches',
     title: 'Luxury Watches Sale',
-    subtitle: 'Premium Timepieces Up to 60% Off',
+    subtitle: 'Recognized luxury watches',
     description: 'Discover incredible deals on luxury watches. Rolex, Omega, TAG Heuer, Cartier and more prestigious brands at unbeatable prices.',
     icon: '⌚',
     color: 'from-blue-600 to-blue-800',
@@ -20,7 +20,7 @@ const CATEGORIES = {
   'handbags': {
     name: 'Handbags',
     title: 'Designer Handbags Sale',
-    subtitle: 'Luxury Bags Up to 70% Off',
+    subtitle: 'Designer handbags',
     description: 'Shop authentic designer handbags at amazing prices. Louis Vuitton, Gucci, Prada, Chanel and more luxury brands.',
     icon: '👜',
     color: 'from-pink-600 to-rose-700',
@@ -30,7 +30,7 @@ const CATEGORIES = {
   'jewelry': {
     name: 'Jewelry',
     title: 'Fine Jewelry Sale',
-    subtitle: 'Luxury Jewelry Up to 65% Off',
+    subtitle: 'Fine jewelry',
     description: 'Exquisite jewelry from top designers. Diamonds, gold, silver and precious gems at exceptional prices.',
     icon: '💎',
     color: 'from-purple-600 to-purple-800',
@@ -40,8 +40,8 @@ const CATEGORIES = {
   'sunglasses': {
     name: 'Sunglasses',
     title: 'Designer Sunglasses Sale',
-    subtitle: 'Premium Eyewear Up to 60% Off',
-    description: 'Shop designer sunglasses from Ray-Ban, Gucci, Prada, Oakley and more top brands at discounted prices.',
+    subtitle: 'Designer eyewear',
+    description: 'Designer sunglasses from luxury houses. A discount is shown only when the seller published an original price.',
     icon: '🕶️',
     color: 'from-amber-600 to-orange-700',
     relatedBrands: ['gucci', 'prada'],
@@ -50,7 +50,7 @@ const CATEGORIES = {
   'shoes': {
     name: 'Shoes',
     title: 'Designer Shoes Sale',
-    subtitle: 'Luxury Footwear Up to 65% Off',
+    subtitle: 'Luxury footwear',
     description: 'Step into luxury with designer shoes. Louboutin, Jimmy Choo, Gucci and more at amazing prices.',
     icon: '👟',
     color: 'from-red-600 to-red-800',
@@ -60,7 +60,7 @@ const CATEGORIES = {
   'accessories': {
     name: 'Accessories',
     title: 'Luxury Accessories Sale',
-    subtitle: 'Designer Accessories Up to 70% Off',
+    subtitle: 'Designer accessories',
     description: 'Complete your look with luxury accessories. Belts, wallets, scarves and more from top designers.',
     icon: '✨',
     color: 'from-teal-600 to-teal-800',
@@ -70,7 +70,7 @@ const CATEGORIES = {
   'fragrances': {
     name: 'Fragrances',
     title: 'Luxury Perfume Sale',
-    subtitle: 'Designer Fragrances Up to 50% Off',
+    subtitle: 'Designer fragrances',
     description: 'Discover luxury perfumes and colognes. Chanel, Dior, Tom Ford and more premium fragrances.',
     icon: '🌸',
     color: 'from-violet-600 to-violet-800',
@@ -152,7 +152,7 @@ export default function CategoryPage() {
   const { categorySlug } = useParams();
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('discount');
+  const [sortBy, setSortBy] = useState('featured');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   
@@ -273,10 +273,11 @@ export default function CategoryPage() {
               onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
               className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             >
+              <option value="featured">Featured</option>
+              <option value="newest">Newest</option>
               <option value="discount">Biggest Discount</option>
               <option value="price_asc">Price: Low to High</option>
               <option value="price_desc">Price: High to Low</option>
-              <option value="newest">Newest First</option>
             </select>
           </div>
         </div>

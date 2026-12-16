@@ -601,8 +601,12 @@ router.get('/deals/featured', (req, res) => {
              c.name as category_name, c.icon as category_icon
       FROM deals d
       LEFT JOIN categories c ON d.category_id = c.id
-      WHERE d.is_active = 1 AND d.discount_percent >= 50
-      ORDER BY RANDOM()
+      WHERE d.is_active = 1
+      ORDER BY CASE
+        WHEN COALESCE(d.discount_percent, 0) BETWEEN 5 AND 70 THEN 0
+        WHEN COALESCE(d.discount_percent, 0) > 0 THEN 1
+        ELSE 2
+      END, d.created_at DESC
       LIMIT ?
     `).all(parseInt(limit));
     res.json({ deals });
@@ -2013,12 +2017,12 @@ router.get('/seo/page-data', (req, res) => {
     
     // Default metadata
     let meta = {
-      title: 'Premium Deals | Luxury Brands at Best Prices - Up to 70% Off',
-      description: 'Discover exclusive deals on luxury brands. Designer handbags, watches, jewelry & accessories at up to 70% off. Authentic products with worldwide shipping.',
+      title: 'DealsLuxy | Verified prices on luxury brands',
+      description: 'Recognized luxury brands. A discount is shown only when the seller published an original price.',
       canonical: baseUrl,
       og: {
         title: 'Premium Deals - Luxury Brands at Best Prices',
-        description: 'Up to 70% off on designer brands. Handbags, watches, jewelry & more.',
+        description: 'Handbags, watches, and jewelry from recognized luxury brands.',
         image: `${baseUrl}/og-image.jpg`,
         type: 'website'
       }
@@ -2029,12 +2033,12 @@ router.get('/seo/page-data', (req, res) => {
       const slug = path.replace('/category/', '');
       const catName = slug.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
       meta = {
-        title: `${catName} Sale - Up to 70% Off | Premium Deals`,
-        description: `Shop ${catName.toLowerCase()} at incredible prices. Authentic designer ${catName.toLowerCase()} with up to 70% discount. Free worldwide shipping on orders.`,
+        title: `${catName} | DealsLuxy`,
+        description: `Shop ${catName.toLowerCase()} from recognized luxury brands. A discount is shown only when the seller published an original price.`,
         canonical: `${baseUrl}${path}`,
         og: {
-          title: `${catName} Sale - Up to 70% Off`,
-          description: `Discover amazing deals on ${catName.toLowerCase()}. Save big on authentic designer items.`,
+          title: `${catName} | DealsLuxy`,
+          description: `Recognized luxury brands in ${catName.toLowerCase()}.`,
           image: `${baseUrl}/og-${slug}.jpg`,
           type: 'website'
         }
@@ -2044,16 +2048,16 @@ router.get('/seo/page-data', (req, res) => {
     // Landing pages
     const landingPages = {
       '/designer-sale': {
-        title: 'Designer Sale 2024 - Up to 70% Off Luxury Brands | Dealsluxy',
-        description: 'Exclusive designer sale with up to 70% off luxury brands. Shop authentic designer handbags, watches, jewelry & accessories. Updated daily with new deals.',
+        title: 'Designer Sale | DealsLuxy',
+        description: 'Recognized luxury brands. A discount is shown only when the seller published an original price.',
       },
       '/luxury-watches-sale': {
         title: 'Luxury Watches Sale - Premium Timepieces Up to 60% Off | Dealsluxy',
-        description: 'Shop luxury watches at incredible prices. Rolex, Omega, TAG Heuer & more at up to 60% off. Authentic timepieces with warranty.',
+        description: 'Rolex, Omega, TAG Heuer, and other recognized watchmakers. A discount is shown only when the seller published an original price.',
       },
       '/designer-bags-sale': {
-        title: 'Designer Bags Sale - Luxury Handbags Up to 70% Off | Dealsluxy',
-        description: 'Discover designer handbags at unbeatable prices. Louis Vuitton, Gucci, Prada & more at up to 70% off. Authentic luxury bags.',
+        title: 'Designer Bags | DealsLuxy',
+        description: 'Louis Vuitton, Gucci, Prada, and other recognized houses. A discount is shown only when the seller published an original price.',
       }
     };
 

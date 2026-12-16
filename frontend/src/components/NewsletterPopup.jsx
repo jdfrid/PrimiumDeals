@@ -127,7 +127,7 @@ export default function NewsletterPopup() {
                   <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0">
                     <Bell size={16} className="text-orange-600" />
                   </div>
-                  <span className="text-gray-700 text-sm">Daily alerts on luxury deals up to 70% off</span>
+                  <span className="text-gray-700 text-sm">Daily alerts when recognized luxury brands are marked down</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">

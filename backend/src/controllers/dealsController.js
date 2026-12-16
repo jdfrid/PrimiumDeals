@@ -93,7 +93,7 @@ export const toggleDealActive = (req, res) => {
 };
 
 export const getPublicDeals = (req, res) => {
-  const { page = 1, limit = 50, category, search, sort = 'random', seed, source } = req.query;
+  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source } = req.query;
   const offset = (page - 1) * limit;
   // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
   let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
@@ -141,22 +141,30 @@ export const getPublicDeals = (req, res) => {
     ? Math.abs(parsedSeed) % 1000000
     : Math.floor(Math.random() * 1000000);
 
-  // Default to random to mix sources together
+  // Featured leads with real, moderate markdowns, then other real discounts, then full price. Newest within each group.
+  const featuredOrder = ` ORDER BY CASE
+      WHEN COALESCE(d.discount_percent, 0) BETWEEN 5 AND 70 THEN 0
+      WHEN COALESCE(d.discount_percent, 0) > 0 THEN 1
+      ELSE 2
+    END, d.created_at DESC, d.id DESC`;
   switch (sort) {
     case 'price_asc': sql += ' ORDER BY d.current_price ASC'; break;
     case 'price_desc': sql += ' ORDER BY d.current_price DESC'; break;
-    case 'newest': sql += ' ORDER BY d.created_at DESC'; break;
+    case 'newest': sql += ' ORDER BY d.created_at DESC, d.id DESC'; break;
     case 'discount': sql += ' ORDER BY d.discount_percent DESC, d.id DESC'; break;
     case 'random':
-    default:
       sql += ` ORDER BY (d.id * ${randomSeed}) % 997`;
+      break;
+    case 'featured':
+    default:
+      sql += featuredOrder;
       break;
   }
   sql += ' LIMIT ? OFFSET ?';
   params.push(parseInt(limit), offset);
   const deals = prepare(sql).all(...params);
 
-  const responseSeed = (sort === 'random' || !sort) ? randomSeed : undefined;
+  const responseSeed = sort === 'random' ? randomSeed : undefined;
 
   res.json({ 
     deals, 
