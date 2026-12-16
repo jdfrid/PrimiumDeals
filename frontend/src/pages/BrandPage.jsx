@@ -4,115 +4,15 @@ import { ChevronRight, Tag, Clock, Shield, Star, TrendingDown, ShoppingBag, Sear
 import api from '../services/api';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import { allBrands, brandBySlug } from '../data/catalog';
+import { trackOutboundDealClick } from '../utils/analytics';
 
-// Brand configurations with SEO data
-const BRANDS = {
-  'rolex': {
-    name: 'Rolex',
-    logo: '⌚',
-    description: 'Discover authentic Rolex watches at incredible prices. Submariner, Datejust, Day-Date, and more luxury timepieces.',
-    longDescription: 'Rolex is the world\'s most recognized luxury watch brand. Founded in 1905, Rolex has set the standard for precision, durability, and prestige. Shop pre-owned and new Rolex watches at significant discounts.',
-    keywords: ['rolex', 'rolex watch', 'submariner', 'datejust', 'day-date', 'oyster perpetual'],
-    category: 'Watches',
-    color: 'from-green-600 to-green-800'
-  },
-  'louis-vuitton': {
-    name: 'Louis Vuitton',
-    logo: '👜',
-    description: 'Shop Louis Vuitton handbags, wallets, and accessories from verified listings.',
-    longDescription: 'Louis Vuitton, founded in 1854, is synonymous with luxury travel and fashion. The iconic LV monogram is recognized worldwide. Find authentic Louis Vuitton bags and accessories at amazing prices.',
-    keywords: ['louis vuitton', 'lv bag', 'lv wallet', 'neverfull', 'speedy', 'keepall'],
-    category: 'Handbags',
-    color: 'from-amber-700 to-amber-900'
-  },
-  'gucci': {
-    name: 'Gucci',
-    logo: '✨',
-    description: 'Gucci handbags, shoes, and accessories. A discount is shown only when the seller published an original price.',
-    longDescription: 'Gucci is an Italian luxury fashion house known for its bold designs and the iconic GG logo. From the Dionysus to the Marmont, find your perfect Gucci piece at a fraction of retail.',
-    keywords: ['gucci', 'gucci bag', 'gucci belt', 'dionysus', 'marmont', 'gg supreme'],
-    category: 'Handbags',
-    color: 'from-red-600 to-green-700'
-  },
-  'omega': {
-    name: 'Omega',
-    logo: '⌚',
-    description: 'Omega watches on sale. Speedmaster, Seamaster, Constellation, and De Ville at discounted prices.',
-    longDescription: 'Omega has been crafting exceptional timepieces since 1848. Famous for being the first watch on the moon, Omega combines Swiss precision with innovative design.',
-    keywords: ['omega', 'omega watch', 'speedmaster', 'seamaster', 'constellation', 'moonwatch'],
-    category: 'Watches',
-    color: 'from-blue-700 to-blue-900'
-  },
-  'prada': {
-    name: 'Prada',
-    logo: '👜',
-    description: 'Prada handbags and accessories from verified listings.',
-    longDescription: 'Prada, founded in Milan in 1913, represents Italian luxury at its finest. Known for minimalist elegance and the signature triangle logo, Prada remains a fashion icon.',
-    keywords: ['prada', 'prada bag', 'prada wallet', 'saffiano', 'galleria', 'cahier'],
-    category: 'Handbags',
-    color: 'from-gray-800 to-black'
-  },
-  'chanel': {
-    name: 'Chanel',
-    logo: '👜',
-    description: 'Chanel handbags and accessories. Classic Flap, Boy Bag, and more at discounted prices.',
-    longDescription: 'Chanel, founded by Coco Chanel, is the epitome of Parisian elegance. The interlocking CC logo and quilted designs are instantly recognizable symbols of luxury.',
-    keywords: ['chanel', 'chanel bag', 'classic flap', 'boy bag', '2.55', 'chanel wallet'],
-    category: 'Handbags',
-    color: 'from-black to-gray-800'
-  },
-  'cartier': {
-    name: 'Cartier',
-    logo: '💎',
-    description: 'Cartier jewelry and watches on sale. Love bracelet, Tank watch, and more luxury items.',
-    longDescription: 'Cartier, "The King of Jewelers, Jeweler to Kings," has been creating exceptional pieces since 1847. From the iconic Love bracelet to the timeless Tank watch.',
-    keywords: ['cartier', 'cartier watch', 'love bracelet', 'tank watch', 'cartier ring', 'juste un clou'],
-    category: 'Jewelry',
-    color: 'from-red-700 to-red-900'
-  },
-  'hermes': {
-    name: 'Hermès',
-    logo: '🧣',
-    description: 'Hermès sale - Birkin, Kelly, scarves, and accessories at exceptional prices.',
-    longDescription: 'Hermès Paris, founded in 1837, represents the pinnacle of French craftsmanship. The Birkin and Kelly bags are among the most coveted luxury items in the world.',
-    keywords: ['hermes', 'birkin', 'kelly bag', 'hermes scarf', 'hermes belt', 'constance'],
-    category: 'Handbags',
-    color: 'from-orange-500 to-orange-700'
-  },
-  'tag-heuer': {
-    name: 'TAG Heuer',
-    logo: '⌚',
-    description: 'TAG Heuer watches on sale. Carrera, Monaco, Aquaracer at discounted prices.',
-    longDescription: 'TAG Heuer has been at the forefront of Swiss watchmaking since 1860. Known for precision chronographs and motorsport heritage.',
-    keywords: ['tag heuer', 'carrera', 'monaco', 'aquaracer', 'formula 1', 'tag watch'],
-    category: 'Watches',
-    color: 'from-green-700 to-black'
-  },
-  'balenciaga': {
-    name: 'Balenciaga',
-    logo: '👜',
-    description: 'Balenciaga City bags, sneakers, and accessories from verified listings.',
-    longDescription: 'Balenciaga, founded in 1917, has become synonymous with avant-garde fashion. The City bag and Triple S sneakers are modern classics.',
-    keywords: ['balenciaga', 'city bag', 'balenciaga sneakers', 'triple s', 'speed trainer'],
-    category: 'Handbags',
-    color: 'from-black to-gray-700'
-  }
-};
-
-function DealCard({ deal }) {
+function DealCard({ deal, brandName }) {
   const showDiscount = hasDisplayedDiscount(deal);
   const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   const handleClick = () => {
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'click_out', {
-        item_id: deal.id?.toString(),
-        item_name: deal.title?.substring(0, 100),
-        value: deal.current_price,
-        currency: 'USD',
-        content_type: 'brand_page'
-      });
-    }
+    trackOutboundDealClick({ ...deal, brand: brandName, category: deal.category_name });
   };
 
   return (
@@ -158,6 +58,7 @@ function DealCard({ deal }) {
       <div className="px-4 pb-4">
         <Link
           to={`/deal/${deal.id}`}
+          onClick={handleClick}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 text-sm font-medium hover:from-orange-600 hover:to-red-600"
         >
           <ShoppingBag size={16} />
@@ -174,7 +75,7 @@ export default function BrandPage() {
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('featured');
   
-  const brand = BRANDS[brandSlug];
+  const brand = brandBySlug(brandSlug);
   
   useEffect(() => {
     if (brand) {
@@ -200,7 +101,7 @@ export default function BrandPage() {
       const params = { 
         limit: 40, 
         sort: sortBy,
-        search: brand.name
+        brand: brand.name
       };
       const data = await api.getPublicDeals(params);
       setDeals(data.deals || []);
@@ -308,7 +209,7 @@ export default function BrandPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {deals.map(deal => <DealCard key={deal.id} deal={deal} />)}
+            {deals.map(deal => <DealCard key={deal.id} deal={deal} brandName={brand.name} />)}
           </div>
         )}
       </div>
@@ -350,17 +251,17 @@ export default function BrandPage() {
       <div className="max-w-7xl mx-auto px-4 py-12">
         <h2 className="text-xl font-bold text-gray-800 mb-6">Explore Other Luxury Brands</h2>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {Object.entries(BRANDS)
-            .filter(([slug]) => slug !== brandSlug)
-            .slice(0, 5)
-            .map(([slug, b]) => (
+          {allBrands()
+            .filter((entry) => entry.slug !== brandSlug)
+            .slice(0, 8)
+            .map((entry) => (
               <Link 
-                key={slug}
-                to={`/brand/${slug}`}
+                key={entry.slug}
+                to={`/brand/${entry.slug}`}
                 className="bg-white rounded-xl p-4 text-center hover:shadow-lg transition-shadow border border-gray-100"
               >
-                <span className="text-3xl mb-2 block">{b.logo}</span>
-                <span className="font-medium text-gray-800">{b.name}</span>
+                <span className="text-3xl mb-2 block">{entry.logo}</span>
+                <span className="font-medium text-gray-800">{entry.name}</span>
               </Link>
             ))}
         </div>
@@ -390,7 +291,7 @@ export default function BrandPage() {
 }
 
 // Export brands list for sitemap
-export { BRANDS };
+export { allBrands as BRANDS };
 
 
 

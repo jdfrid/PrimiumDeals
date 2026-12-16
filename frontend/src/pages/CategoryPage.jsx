@@ -5,6 +5,7 @@ import api from '../services/api';
 import NewsletterFooter from '../components/NewsletterFooter';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import { trackOutboundDealClick } from '../utils/analytics';
 
 // Category configurations with SEO data
 const CATEGORIES = {
@@ -85,6 +86,7 @@ function DealCard({ deal }) {
   const savings = showDiscount ? deal.original_price - deal.current_price : 0;
   
   const handleClick = () => {
+    trackOutboundDealClick(deal);
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'select_item', {
         item_list_name: 'Category Page',
@@ -142,6 +144,7 @@ function DealCard({ deal }) {
       <div className="px-4 pb-4">
         <Link
           to={`/deal/${deal.id}`}
+          onClick={handleClick}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 text-sm font-medium hover:from-orange-600 hover:to-red-600"
         >
           <ShoppingBag size={16} />

@@ -46,6 +46,10 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional. When set, outbound /api/track/click also sends a GA4 click_out via the Measurement Protocol.
+      # Measurement id stays G-07H9H3Q3M9. Do not put the secret in git.
+      - key: GA4_API_SECRET
+        sync: false
       # Mount a persistent disk and set DATA_DIR so deals.db survives redeploys (optional).
       - key: DATA_DIR
         sync: false

@@ -8,6 +8,7 @@ import NewsletterFooter from '../components/NewsletterFooter';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import SourceBadge from '../components/SourceBadge';
+import { trackOutboundDealClick } from '../utils/analytics';
 
 function DealCard({ deal }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -29,19 +30,9 @@ function DealCard({ deal }) {
         }]
       });
 
-      window.gtag('event', 'deal_click', {
-        currency: 'USD',
-        value: deal.current_price,
-        items: [{
-          item_id: deal.id?.toString(),
-          item_name: deal.title?.substring(0, 100),
-          price: deal.current_price,
-          discount: deal.discount_percent
-        }]
-      });
-
       console.log('📊 GA Event sent:', deal.title?.substring(0, 30));
     }
+    trackOutboundDealClick(deal);
   };
 
   return (
@@ -542,7 +533,7 @@ export default function HomePage() {
           
           <div className="border-t border-gray-800 mt-8 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-gray-500 text-sm">© {new Date().getFullYear()} DealsLuxy. All rights reserved.</p>
-            <p className="text-gray-500 text-sm">Participant in the eBay Partner Network affiliate program</p>
+            <p className="text-gray-500 text-sm">DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you.</p>
           </div>
         </div>
       </footer>

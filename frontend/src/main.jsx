@@ -8,7 +8,10 @@ import { initAnalytics } from './utils/analytics';
 // Initialize analytics on app load
 initAnalytics();
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const rootElement = document.getElementById('root');
+document.getElementById('seo-snapshot')?.remove();
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <BrowserRouter>
       <App />

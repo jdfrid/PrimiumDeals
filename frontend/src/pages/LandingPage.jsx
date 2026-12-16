@@ -5,6 +5,7 @@ import api from '../services/api';
 import SiteLogo from '../components/SiteLogo';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import { trackOutboundDealClick } from '../utils/analytics';
 
 // Popular brands for designer-sale page
 const POPULAR_BRANDS = [
@@ -17,7 +18,18 @@ const POPULAR_BRANDS = [
   { slug: 'cartier', name: 'Cartier', logo: '💎' },
   { slug: 'hermes', name: 'Hermès', logo: '🧣' },
   { slug: 'tag-heuer', name: 'TAG Heuer', logo: '⌚' },
-  { slug: 'balenciaga', name: 'Balenciaga', logo: '👜' }
+  { slug: 'balenciaga', name: 'Balenciaga', logo: '👜' },
+  { slug: 'coach', name: 'Coach', logo: '👜' },
+  { slug: 'michael-kors', name: 'Michael Kors', logo: '👜' },
+  { slug: 'fossil', name: 'Fossil', logo: '⌚' },
+  { slug: 'invicta', name: 'Invicta', logo: '⌚' },
+  { slug: 'ray-ban', name: 'Ray-Ban', logo: '🕶️' },
+  { slug: 'olevs', name: 'OLEVS', logo: '⌚' },
+  { slug: 'berny', name: 'BERNY', logo: '⌚' },
+  { slug: 'bagsmart', name: 'BAGSMART', logo: '👜' },
+  { slug: 'tigernu', name: 'Tigernu', logo: '👜' },
+  { slug: 'hannah-martin', name: 'Hannah Martin', logo: '⌚' },
+  { slug: 'oupinke', name: 'OUPINKE', logo: '⌚' }
 ];
 
 // Landing page configurations
@@ -31,7 +43,7 @@ const LANDING_PAGES = {
     categories: null, // All categories
     showBrands: true,
     faq: [
-      { q: 'Are these products authentic?', a: 'Yes, all products are sourced from verified sellers on eBay with authenticity guarantees.' },
+      { q: 'Are these products authentic?', a: 'Yes, all products are sourced from verified sellers on eBay and official AliExpress brand stores.' },
       { q: 'How much can I save?', a: 'A strikethrough price appears only when the seller published an original price. The markdown varies by listing.' },
       { q: 'Is shipping worldwide?', a: 'Most sellers offer international shipping. Check individual listings for details.' },
       { q: 'How often are deals updated?', a: 'Our system automatically finds and updates deals multiple times per day.' }
@@ -70,14 +82,7 @@ function DealCard({ deal }) {
   const savings = showDiscount ? deal.original_price - deal.current_price : 0;
 
   const handleClick = () => {
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'click_out', {
-        item_id: deal.id?.toString(),
-        item_name: deal.title?.substring(0, 100),
-        value: deal.current_price,
-        currency: 'USD'
-      });
-    }
+    trackOutboundDealClick(deal);
   };
 
   return (
@@ -123,6 +128,7 @@ function DealCard({ deal }) {
       <div className="px-4 pb-4">
         <Link
           to={`/deal/${deal.id}`}
+          onClick={handleClick}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 text-sm font-medium hover:from-orange-600 hover:to-red-600"
         >
           <ShoppingBag size={16} />

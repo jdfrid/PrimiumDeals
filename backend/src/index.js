@@ -51,6 +51,7 @@ import scheduler from './services/scheduler.js';
 import {
   redirectAlternateHosts,
   sendRobots,
+  sendRss,
   sendSitemap,
   sendSitemapDeals,
   sendSitemapStatic,
@@ -65,6 +66,8 @@ app.use(cors());
 app.use(express.json());
 app.use(redirectAlternateHosts);
 app.get('/robots.txt', sendRobots);
+app.get('/rss.xml', (req, res) => sendRss(req, res, prepare));
+app.get('/feed.xml', (req, res) => sendRss(req, res, prepare));
 app.get('/sitemap.xml', (req, res) => sendSitemap(req, res, prepare));
 app.get('/sitemap-static.xml', (req, res) => sendSitemapStatic(req, res, prepare));
 app.get('/sitemap-deals-:page.xml', (req, res) => sendSitemapDeals(req, res, prepare));
@@ -76,7 +79,8 @@ app.use('/api', (req, res) => {
 
 const distDir = path.join(__dirname, '../../frontend/dist');
 
-app.use(express.static(distDir));
+// index:false so GET / is rendered by sendStorefront instead of the empty SPA shell.
+app.use(express.static(distDir, { index: false }));
 
 /**
  * Public storefront uses index.html; admin UI is a separate SPA (admin.html) so routing cannot bleed.
