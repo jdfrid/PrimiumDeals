@@ -8,6 +8,7 @@ import {
   redirectAlternateHosts,
   renderSitemapIndex,
   resolveMeta,
+  robotsAllows,
   robotsTxt,
   sendStorefront,
   sitemapDocument
@@ -77,6 +78,22 @@ test('unknown routes have no meta and robots points at the root sitemap', () => 
   assert.equal(resolveMeta('/not-a-page', null), null);
   assert.match(robotsTxt(), /Sitemap: https:\/\/dealsluxy\.com\/sitemap\.xml/);
   assert.match(robotsTxt(), /Disallow: \/admin/);
+  assert.match(robotsTxt(), /Allow: \/api\/public\//);
+  assert.match(robotsTxt(), /Disallow: \/api\/public\/contact/);
+  assert.match(robotsTxt(), /Disallow: \/api\//);
+  assert.equal(robotsAllows('/'), true);
+  assert.equal(robotsAllows('/category/watches'), true);
+  assert.equal(robotsAllows('/api/public/deals'), true);
+  assert.equal(robotsAllows('/api/public/deals/12'), true);
+  assert.equal(robotsAllows('/api/public/categories'), true);
+  assert.equal(robotsAllows('/api/public/contact'), false);
+  assert.equal(robotsAllows('/api/deals/today'), false);
+  assert.equal(robotsAllows('/api/auth/login'), false);
+  assert.equal(robotsAllows('/api/track/click/4'), false);
+  assert.equal(robotsAllows('/api/track/conversion'), false);
+  assert.equal(robotsAllows('/api/newsletter/subscribe'), false);
+  assert.equal(robotsAllows('/admin'), false);
+  assert.equal(robotsAllows('/app'), false);
 });
 
 test('sitemap lists static pages and active deals, and splits when the catalog is large', () => {
@@ -221,6 +238,7 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   assert.equal(home.statusCode, 200);
   assert.match(home.body, /<h1>Luxury Deals<\/h1>/);
   assert.match(home.body, /id="seo-snapshot"/);
+  assert.match(home.body, /n\.hidden=true/);
   assert.match(home.body, /href="\/deal\/4"/);
   assert.match(home.body, /<img src="https:\/\/i\.ebayimg\.com\/images\/g\/coach\/s-l1600\.jpg" alt="Coach Leather Shoulder Bag">/);
   assert.match(home.body, /Current price USD 160\.00/);

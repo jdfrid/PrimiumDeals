@@ -6,6 +6,7 @@ import SiteLogo from '../components/SiteLogo';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 // Popular brands for designer-sale page
 const POPULAR_BRANDS = [
@@ -144,8 +145,14 @@ export default function LandingPage() {
   const slug = location.pathname.replace('/', '');
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   
   const config = LANDING_PAGES[slug] || LANDING_PAGES['designer-sale'];
+  const snapshotMode = useSeoSnapshot({
+    loading,
+    failed: loadFailed,
+    clientCount: deals.length
+  });
   
   useEffect(() => {
     loadDeals();
@@ -165,6 +172,7 @@ export default function LandingPage() {
   
   const loadDeals = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const params = { limit: 20, sort: 'featured' };
       
@@ -180,10 +188,13 @@ export default function LandingPage() {
       setDeals(data.deals || []);
     } catch (error) {
       console.error('Failed to load deals:', error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   };
+
+  if (snapshotMode === 'reveal') return null;
   
   const lastUpdated = new Date().toLocaleDateString('en-US', { 
     year: 'numeric', month: 'long', day: 'numeric' 

@@ -68,6 +68,18 @@ test('unauthenticated admin reset, user listing, and debug routes are not availa
   });
 });
 
+test('public read JSON does not send X-Robots-Tag noindex', async () => {
+  await withServer(async (port) => {
+    const paths = ['/api/public/deals', '/api/public/categories', '/api/public/deals/1'];
+    for (const pathname of paths) {
+      const response = await fetch(`http://127.0.0.1:${port}${pathname}`);
+      const tag = response.headers.get('x-robots-tag') || '';
+      assert.equal(/noindex/i.test(tag), false, `${pathname} sent ${tag}`);
+      assert.match(response.headers.get('content-type') || '', /json/);
+    }
+  });
+});
+
 test('public deal sort seed cannot inject SQL', async () => {
   await withServer(async (port) => {
     const response = await fetch(

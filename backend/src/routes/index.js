@@ -10,6 +10,7 @@ import { prepare, saveDatabase, getDb } from '../config/database.js';
 import voicePlannerRoutes from './voicePlannerRoutes.js';
 import { resolveDealOutboundUrl } from '../utils/dealOutboundUrl.js';
 import { sendGa4ClickOut } from '../services/ga4.js';
+import { publicApiRobotsGuard } from '../middleware/publicRobots.js';
 import { brandFromTitle } from '../services/catalogDiversity.js';
 import { ALIEXPRESS_OFFICIAL_BRANDS, DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
 import { adminReseedSampleDeals } from '../services/sampleDealsSeed.js';
@@ -78,6 +79,7 @@ router.post('/auth/verify-2fa', authController.verifyTwoFactor);
 router.post('/auth/resend-2fa', authController.resendTwoFactorCode);
 router.get('/auth/2fa-status', authController.getTwoFactorStatus);
 
+router.use('/public', publicApiRobotsGuard);
 router.get('/public/deals', dealsController.getPublicDeals);
 router.get('/public/deals/:id', dealsController.getPublicDealById);
 router.get('/public/categories', categoriesController.getPublicCategories);

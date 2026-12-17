@@ -7,6 +7,7 @@ import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 function DealCard({ deal, onShare }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -156,7 +157,13 @@ function ShareModal({ deal, onClose }) {
 export default function TodaysDealsPage() {
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [shareModal, setShareModal] = useState(null);
+  const snapshotMode = useSeoSnapshot({
+    loading,
+    failed: loadFailed,
+    clientCount: deals.length
+  });
   
   useEffect(() => {
     loadTodaysDeals();
@@ -165,24 +172,19 @@ export default function TodaysDealsPage() {
   
   const loadTodaysDeals = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
-      const response = await api.request('/deals/today');
-      console.log('Today deals response:', response);
+      const response = await api.getPublicDeals({ limit: 50, sort: 'newest' });
       setDeals(response.deals || []);
     } catch (error) {
       console.error('Failed to load deals:', error);
-      // Fallback: try to get public deals
-      try {
-        const fallback = await api.getPublicDeals({ limit: 50, sort: 'newest' });
-        console.log('Fallback response:', fallback);
-        setDeals(fallback.deals || []);
-      } catch (e) {
-        console.error('Fallback also failed:', e);
-      }
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   };
+
+  if (snapshotMode === 'reveal') return null;
   
   const today = new Date().toLocaleDateString('en-US', { 
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 

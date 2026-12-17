@@ -375,14 +375,58 @@ export function injectSnapshot(html, snapshot) {
 }
 
 export function robotsTxt() {
+  // Google keeps the longest matching path. Allow: /api/public/ beats Disallow: /api/.
+  // /api/public/contact is a write endpoint and stays blocked.
   return `User-agent: *
 Allow: /
+Allow: /api/public/
+Disallow: /api/public/contact
 Disallow: /admin
 Disallow: /api/
 Disallow: /app
 
 Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml
 `;
+}
+
+/**
+ * Google's robots.txt precedence for User-agent: *: the longest matching
+ * Allow/Disallow path wins. An equal-length tie allows the URL.
+ */
+export function robotsAllows(pathname, body = robotsTxt()) {
+  const path = String(pathname || '/').split('?')[0] || '/';
+  const lines = String(body).split(/\r?\n/);
+  let applies = false;
+  const rules = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const agent = /^user-agent:\s*(.*)$/i.exec(line);
+    if (agent) {
+      applies = agent[1].trim() === '*';
+      continue;
+    }
+    if (!applies) continue;
+    const allow = /^allow:\s*(.*)$/i.exec(line);
+    if (allow) {
+      rules.push({ allow: true, path: allow[1].trim() });
+      continue;
+    }
+    const disallow = /^disallow:\s*(.*)$/i.exec(line);
+    if (disallow) rules.push({ allow: false, path: disallow[1].trim() });
+  }
+  let winner = null;
+  for (const rule of rules) {
+    if (!rule.path || !path.startsWith(rule.path)) continue;
+    if (
+      !winner
+      || rule.path.length > winner.path.length
+      || (rule.path.length === winner.path.length && rule.allow && !winner.allow)
+    ) {
+      winner = rule;
+    }
+  }
+  return winner ? winner.allow : true;
 }
 
 function xmlEscape(value) {

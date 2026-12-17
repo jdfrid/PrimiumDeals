@@ -5,6 +5,7 @@ import api from '../services/api';
 import DealPreview, { DealPreviewTrackCta } from '../components/DealPreview';
 import { getDealShareUrl } from '../utils/dealShareUrl';
 import { productJsonLd } from '../utils/productJsonLd';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 export default function DealLandingPage() {
   const { dealId } = useParams();
@@ -12,6 +13,11 @@ export default function DealLandingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const snapshotMode = useSeoSnapshot({
+    loading,
+    failed: Boolean(error),
+    clientCount: deal ? 1 : 0
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -34,6 +40,8 @@ export default function DealLandingPage() {
       cancelled = true;
     };
   }, [dealId]);
+
+  if (snapshotMode === 'reveal') return null;
 
   const shareUrl = deal ? getDealShareUrl(deal.id) : '';
 
