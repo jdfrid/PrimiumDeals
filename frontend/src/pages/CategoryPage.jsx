@@ -6,6 +6,7 @@ import NewsletterFooter from '../components/NewsletterFooter';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 // Category configurations with SEO data
 const CATEGORIES = {
@@ -162,8 +163,14 @@ export default function CategoryPage() {
   const [sortBy, setSortBy] = useState('featured');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   
   const category = CATEGORIES[categorySlug];
+  const snapshotMode = useSeoSnapshot({
+    loading: Boolean(category) && loading,
+    failed: loadFailed,
+    clientCount: deals.length
+  });
   
   useEffect(() => {
     if (category) {
@@ -190,6 +197,7 @@ export default function CategoryPage() {
   
   const loadDeals = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       // Get category ID from API
       const categories = await api.getPublicCategories();
@@ -213,11 +221,14 @@ export default function CategoryPage() {
       setPagination(data.pagination);
     } catch (error) {
       console.error('Failed to load deals:', error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   };
   
+  if (snapshotMode === 'reveal') return null;
+
   if (!category) {
     return (
       <div className="min-h-screen flex items-center justify-center">

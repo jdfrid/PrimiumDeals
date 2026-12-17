@@ -9,7 +9,6 @@ import { initAnalytics } from './utils/analytics';
 initAnalytics();
 
 const rootElement = document.getElementById('root');
-document.getElementById('seo-snapshot')?.remove();
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>

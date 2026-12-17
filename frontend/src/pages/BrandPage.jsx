@@ -6,6 +6,7 @@ import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
 import { allBrands, brandBySlug } from '../data/catalog';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 function DealCard({ deal, brandName }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -74,8 +75,14 @@ export default function BrandPage() {
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('featured');
+  const [loadFailed, setLoadFailed] = useState(false);
   
   const brand = brandBySlug(brandSlug);
+  const snapshotMode = useSeoSnapshot({
+    loading: Boolean(brand) && loading,
+    failed: loadFailed,
+    clientCount: deals.length
+  });
   
   useEffect(() => {
     if (brand) {
@@ -96,6 +103,7 @@ export default function BrandPage() {
   
   const loadDeals = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       // Search for brand name in deals
       const params = { 
@@ -107,11 +115,14 @@ export default function BrandPage() {
       setDeals(data.deals || []);
     } catch (error) {
       console.error('Failed to load deals:', error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   };
   
+  if (snapshotMode === 'reveal') return null;
+
   if (!brand) {
     return (
       <div className="min-h-screen flex items-center justify-center">

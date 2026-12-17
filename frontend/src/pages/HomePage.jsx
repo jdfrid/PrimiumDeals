@@ -9,6 +9,7 @@ import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import SourceBadge from '../components/SourceBadge';
 import { trackOutboundDealClick } from '../utils/analytics';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
 
 function DealCard({ deal }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -140,6 +141,12 @@ export default function HomePage() {
     }
   });
   const [dealsLoadError, setDealsLoadError] = useState(null);
+  const snapshotMode = useSeoSnapshot({
+    loading,
+    failed: Boolean(dealsLoadError),
+    clientCount: deals.length,
+    userFiltered: selectedCategory != null
+  });
 
   useEffect(() => {
     document.title = 'DealsLuxy | Luxury Deals';
@@ -204,8 +211,6 @@ export default function HomePage() {
     } catch (error) {
       console.error('Failed to load deals:', error);
       setDealsLoadError(error.message || 'Could not reach the deals API.');
-      setDeals([]);
-      setPagination(null);
     } finally {
       setLoading(false);
     }
@@ -240,6 +245,8 @@ export default function HomePage() {
   const filteredDeals = searchTerm 
     ? deals.filter(d => d.title.toLowerCase().includes(searchTerm.toLowerCase()))
     : deals;
+
+  if (snapshotMode === 'reveal') return null;
 
   return (
     <div className="min-h-screen bg-gray-50">
