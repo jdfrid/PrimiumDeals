@@ -17,6 +17,7 @@ import { adminReseedSampleDeals } from '../services/sampleDealsSeed.js';
 import ebayService from '../services/ebayService.js';
 import aliexpressService from '../services/aliexpressService.js';
 import socialAutomation from '../services/socialAutomation.js';
+import { submitFullIndexNow } from '../services/indexNow.js';
 
 const router = express.Router();
 
@@ -1390,6 +1391,28 @@ router.get('/admin/newsletter/export', authenticateToken, requireRole('admin'), 
 // ============================================
 // SOCIAL MEDIA AUTOMATION ROUTES
 // ============================================
+
+// Manually submit the full indexable URL set to IndexNow (admin)
+router.post('/admin/indexnow/submit', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const result = await submitFullIndexNow(prepare);
+    res.json({ success: result?.ok === true || result?.skipped === true, ...result });
+  } catch (error) {
+    console.error('IndexNow admin submit:', error.message || error);
+    res.status(500).json({ error: 'IndexNow submission failed' });
+  }
+});
+
+// Manually post the Telegram daily digest (admin testing)
+router.post('/admin/telegram/digest', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const result = await socialAutomation.postDailyDigest({ force: true });
+    res.json({ success: result?.ok === true || result?.skipped === true, ...result });
+  } catch (error) {
+    console.error('Telegram digest admin:', error.message || error);
+    res.status(500).json({ error: 'Telegram digest failed' });
+  }
+});
 
 // Run social media automation manually (admin)
 router.post('/admin/social/post', authenticateToken, requireRole('admin'), async (req, res) => {

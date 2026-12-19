@@ -61,6 +61,64 @@ const LANDING_CATEGORY = {
   '/designer-bags-sale': 'handbags'
 };
 
+/** Seasonal / price-cap collections. Unique intro copy is used in the SEO snapshot. */
+export const COLLECTION_PAGES = [
+  {
+    path: '/gifts-under-100',
+    slug: 'gifts-under-100',
+    title: 'Holiday & Luxury Gifts Under $100 | DealsLuxy',
+    heading: 'Holiday & Luxury Gifts Under $100',
+    description: 'Active luxury and designer gifts priced at $100 or less. A discount is shown only when the seller published an original price.',
+    intro: 'Holiday and everyday luxury gifts with a current price of $100 or less. Every listing is an active marketplace deal from a recognized brand, and a markdown appears only when the seller published an original price.',
+    maxPrice: 100,
+    categorySlug: null,
+    sort: 'featured'
+  },
+  {
+    path: '/best-watches-under-100',
+    slug: 'best-watches-under-100',
+    title: 'Best Luxury & Designer Watches Under $100 | DealsLuxy',
+    heading: 'Best Luxury & Designer Watches Under $100',
+    description: 'Active watch deals at $100 or less, including eBay categories such as Men\'s Watches. A discount is shown only when the seller published an original price.',
+    intro: 'Designer and recognized-brand watches currently listed at $100 or less. eBay category names such as Men\'s Watches and Women\'s Watches are included with the Watches catalog.',
+    maxPrice: 100,
+    categorySlug: 'watches',
+    sort: 'featured'
+  },
+  {
+    path: '/best-sunglasses-under-150',
+    slug: 'best-sunglasses-under-150',
+    title: 'Designer Sunglasses Deals Under $150 | DealsLuxy',
+    heading: 'Designer Sunglasses Deals Under $150',
+    description: 'Active designer sunglasses priced at $150 or less. A discount is shown only when the seller published an original price.',
+    intro: 'Designer sunglasses from recognized houses with a current price of $150 or less. Original seller photos are shown, and a strikethrough appears only when the listing published an original price.',
+    maxPrice: 150,
+    categorySlug: 'sunglasses',
+    sort: 'featured'
+  },
+  {
+    path: '/end-of-year-sale',
+    slug: 'end-of-year-sale',
+    title: 'End-of-Year Luxury Deals | DealsLuxy',
+    heading: 'End-of-Year Luxury Deals',
+    description: 'Verified active luxury deals ranked by the highest published discount. A discount is shown only when the seller published an original price.',
+    intro: 'End-of-year luxury listings ranked by the highest verified markdown. Only active deals are shown, and a discount counts only when the seller published an original price above the current price.',
+    maxPrice: null,
+    categorySlug: null,
+    sort: 'discount'
+  }
+];
+
+const CATEGORY_NAME_HINTS = {
+  watches: ['watch'],
+  handbags: ['handbag', 'purse'],
+  jewelry: ['jewel'],
+  sunglasses: ['sunglass'],
+  shoes: ['shoe'],
+  accessories: ['accessor'],
+  fragrances: ['fragrance', 'perfume', 'cologne']
+};
+
 export function foldLabel(value) {
   return String(value || '')
     .normalize('NFD')
@@ -112,11 +170,23 @@ export function categoryBySlug(slug) {
   return CATEGORY_PAGES.find((category) => category.slug === key) || null;
 }
 
+export function collectionByPath(pathname) {
+  const pathName = String(pathname || '').split('?')[0].replace(/\/+$/, '') || '/';
+  return COLLECTION_PAGES.find((page) => page.path === pathName) || null;
+}
+
+export function collectionBySlug(slug) {
+  const key = toSlug(slug);
+  return COLLECTION_PAGES.find((page) => page.slug === key) || null;
+}
+
 export function dealInCategory(deal, category) {
   if (!deal || !category) return false;
   const name = foldLabel(deal.category_name).replace(/[^a-z0-9]+/g, ' ').trim();
   const expected = foldLabel(category.name).replace(/[^a-z0-9]+/g, ' ').trim();
-  return name === expected || toSlug(deal.category_name) === category.slug;
+  if (name === expected || toSlug(deal.category_name) === category.slug) return true;
+  const hints = CATEGORY_NAME_HINTS[category.slug] || [];
+  return hints.some((hint) => name.includes(hint));
 }
 
 export function brandNames(extraNames) {
@@ -213,6 +283,9 @@ export function selectSnapshotDeals(kind, deals, { brand, category, brands, limi
     const filtered = category ? list.filter((deal) => dealInCategory(deal, category)) : list;
     return byFeatured(filtered).slice(0, size);
   }
+  if (kind === 'collection') {
+    return selectCollectionDeals(category, list, { limit: size });
+  }
   return [];
 }
 
@@ -278,6 +351,57 @@ export function hasOriginalPrice(deal) {
   return Number.isFinite(original) && original > 0;
 }
 
+/** True only when the seller published an original price above the current price. */
+export function hasPublishedDiscount(deal) {
+  const original = Number(deal?.original_price);
+  const current = Number(deal?.current_price);
+  return Number.isFinite(original) && Number.isFinite(current) && original > current;
+}
+
+export function publishedDiscountPercent(deal) {
+  if (!hasPublishedDiscount(deal)) return 0;
+  const stored = Number(deal?.discount_percent);
+  if (Number.isFinite(stored) && stored > 0) return Math.round(stored);
+  const original = Number(deal.original_price);
+  const current = Number(deal.current_price);
+  return Math.round(((original - current) / original) * 100);
+}
+
+export function cleanDealTitle(title) {
+  return String(title || 'Deal').replace(/\s+/g, ' ').trim() || 'Deal';
+}
+
+function currentPrice(deal) {
+  const value = Number(deal?.current_price);
+  return Number.isFinite(value) ? value : Infinity;
+}
+
+export function byHighestDiscount(deals) {
+  return (deals || []).slice().sort((a, b) => {
+    const aReal = hasPublishedDiscount(a) ? 1 : 0;
+    const bReal = hasPublishedDiscount(b) ? 1 : 0;
+    if (aReal !== bReal) return bReal - aReal;
+    const discount = (Number(b.discount_percent) || 0) - (Number(a.discount_percent) || 0);
+    if (discount) return discount;
+    return byTimeThenId(a, b);
+  });
+}
+
+export function selectCollectionDeals(collection, deals, { limit = 24 } = {}) {
+  if (!collection) return [];
+  let list = activeDeals(deals);
+  if (collection.categorySlug) {
+    const category = categoryBySlug(collection.categorySlug);
+    list = list.filter((deal) => dealInCategory(deal, category));
+  }
+  if (collection.maxPrice != null) {
+    const cap = Number(collection.maxPrice);
+    list = list.filter((deal) => currentPrice(deal) <= cap);
+  }
+  const ordered = collection.sort === 'discount' ? byHighestDiscount(list) : byFeatured(list);
+  return ordered.slice(0, Math.max(1, limit));
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -293,7 +417,10 @@ function renderNav(categories, brands) {
   const brandLinks = (brands || [])
     .map((brand) => `<a href="/brand/${brand.slug}">${escapeHtml(brand.name)}</a>`)
     .join(' ');
-  return `<nav aria-label="Categories">${categoryLinks}</nav><nav aria-label="Brands">${brandLinks}</nav>`;
+  const collectionLinks = COLLECTION_PAGES
+    .map((page) => `<a href="${page.path}">${escapeHtml(page.heading)}</a>`)
+    .join(' ');
+  return `<nav aria-label="Categories">${categoryLinks}</nav><nav aria-label="Brands">${brandLinks}</nav><nav aria-label="Collections">${collectionLinks}</nav>`;
 }
 
 function renderDealItems(deals, names) {
@@ -331,6 +458,7 @@ export function renderStorefrontSnapshot({
   emptyMessage = '',
   navCategories = [],
   navBrands = [],
+  relatedCollections = [],
   focusDeal = null
 }) {
   const names = brandNames();
@@ -364,10 +492,15 @@ export function renderStorefrontSnapshot({
       ? `<ul class="deal-list">${renderDealItems(deals, names)}</ul>`
       : `<p>${escapeHtml(emptyMessage || 'No current deals.')}</p>`)
     : '';
+  const related = (relatedCollections || [])
+    .map((page) => `<a href="${page.path}">${escapeHtml(page.heading)}</a>`)
+    .join(' ');
+  const relatedNav = related ? `<nav aria-label="Related collections">${related}</nav>` : '';
   return `<section>
     <h1>${escapeHtml(heading || 'DealsLuxy')}</h1>
     <p>${escapeHtml(intro || '')}</p>
     ${list}
+    ${relatedNav}
     ${nav}
   </section>`;
 }
@@ -393,22 +526,31 @@ function rssDate(value) {
   return new Date(time || Date.now()).toUTCString();
 }
 
+const RSS_UTM = 'utm_source=rss&utm_medium=feed&utm_campaign=deals';
+
+function rssDealLink(origin, deal, { utm = false } = {}) {
+  const base = `${origin}/deal/${Number(deal.id)}`;
+  return utm ? `${base}?${RSS_UTM}` : base;
+}
+
+function rssMediaTags(deal) {
+  const image = safeImageUrl(deal.image_url);
+  if (!image) return '';
+  return `\n      <enclosure url="${xmlEscape(image)}" type="${imageMime(image)}" length="0" />\n      <media:content url="${xmlEscape(image)}" medium="image" />`;
+}
+
 export function renderRss(deals, { origin = 'https://dealsluxy.com', limit = 50 } = {}) {
   const items = byNewest(activeDeals(deals)).slice(0, limit).map((deal) => {
-    const link = `${origin}/deal/${Number(deal.id)}`;
+    const link = rssDealLink(origin, deal);
     const current = formatMoney(deal.current_price, deal.currency);
     const original = hasOriginalPrice(deal) ? formatMoney(deal.original_price, deal.currency) : '';
     const description = original ? `${current} (was ${original})` : current;
-    const image = safeImageUrl(deal.image_url);
-    const media = image
-      ? `\n      <enclosure url="${xmlEscape(image)}" type="${imageMime(image)}" length="0" />\n      <media:content url="${xmlEscape(image)}" medium="image" />`
-      : '';
     return `    <item>
       <title>${xmlEscape(deal.title || 'Deal')}</title>
       <link>${xmlEscape(link)}</link>
       <guid isPermaLink="true">${xmlEscape(link)}</guid>
       <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
-      <description>${xmlEscape(description)}</description>${media}
+      <description>${xmlEscape(description)}</description>${rssMediaTags(deal)}
     </item>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -418,6 +560,38 @@ export function renderRss(deals, { origin = 'https://dealsluxy.com', limit = 50 
     <link>${origin}/</link>
     <description>Luxury deals from marketplace sellers.</description>
     <atom:link href="${origin}/rss.xml" rel="self" type="application/rss+xml" />
+${items}
+  </channel>
+</rss>
+`;
+}
+
+export function renderCategoryRss(deals, category, { origin = 'https://dealsluxy.com', limit = 50 } = {}) {
+  if (!category) return null;
+  const items = byNewest(activeDeals(deals).filter((deal) => dealInCategory(deal, category))).slice(0, limit).map((deal) => {
+    const link = rssDealLink(origin, deal, { utm: true });
+    const title = cleanDealTitle(deal.title);
+    const current = formatMoney(deal.current_price, deal.currency);
+    const priced = hasPublishedDiscount(deal);
+    const original = priced ? formatMoney(deal.original_price, deal.currency) : '';
+    const discount = priced ? `${publishedDiscountPercent(deal)}% off` : '';
+    const description = priced ? `${current} (was ${original}, ${discount})` : current;
+    return `    <item>
+      <title>${xmlEscape(title)}</title>
+      <link>${xmlEscape(link)}</link>
+      <guid isPermaLink="true">${xmlEscape(link)}</guid>
+      <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
+      <description>${xmlEscape(description)}</description>${rssMediaTags(deal)}
+    </item>`;
+  }).join('\n');
+  const self = `${origin}/rss/${category.slug}.xml`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>DealsLuxy ${xmlEscape(category.heading || category.name)}</title>
+    <link>${origin}/category/${category.slug}</link>
+    <description>${xmlEscape(category.description || 'Luxury deals from marketplace sellers.')}</description>
+    <atom:link href="${xmlEscape(self)}" rel="self" type="application/rss+xml" />
 ${items}
   </channel>
 </rss>

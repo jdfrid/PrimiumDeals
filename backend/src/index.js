@@ -50,6 +50,7 @@ import routes from './routes/index.js';
 import scheduler from './services/scheduler.js';
 import {
   redirectAlternateHosts,
+  sendCategoryRss,
   sendRobots,
   sendRss,
   sendSitemap,
@@ -58,6 +59,7 @@ import {
   sendStorefront,
   readIndexHtml
 } from './services/storefrontSeo.js';
+import { sendIndexNowKey, submitStartupIndexNow } from './services/indexNow.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -68,6 +70,8 @@ app.use(redirectAlternateHosts);
 app.get('/robots.txt', sendRobots);
 app.get('/rss.xml', (req, res) => sendRss(req, res, prepare));
 app.get('/feed.xml', (req, res) => sendRss(req, res, prepare));
+app.get('/rss/:category.xml', (req, res) => sendCategoryRss(req, res, prepare));
+app.get('/:indexNowKey.txt', sendIndexNowKey);
 app.get('/sitemap.xml', (req, res) => sendSitemap(req, res, prepare));
 app.get('/sitemap-static.xml', (req, res) => sendSitemapStatic(req, res, prepare));
 app.get('/sitemap-deals-:page.xml', (req, res) => sendSitemapDeals(req, res, prepare));
@@ -221,6 +225,9 @@ async function runDeferredInit() {
   curateExistingCatalog();
   scheduler.init();
   if (!scheduler.runStartupImportIfNeeded()) scheduler.backfillAliExpressIfEmpty();
+  submitStartupIndexNow(prepare).catch((error) => {
+    console.error('IndexNow: startup submission failed:', error.message || error);
+  });
   console.log('✅ Deferred init (admin seed, scheduler) finished');
 }
 

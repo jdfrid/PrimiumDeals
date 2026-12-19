@@ -61,6 +61,15 @@ services:
       # Optional; default 15. Deals below this discount are not auto-posted.
       # - key: TELEGRAM_MIN_DISCOUNT
       #   value: "15"
+      # Optional. Set to 0 to skip the 15:00 UTC Telegram daily digest.
+      # - key: TELEGRAM_DAILY_DIGEST
+      #   value: "1"
+      # Optional IndexNow key override. Default is the public 32-char verification key.
+      # - key: INDEXNOW_KEY
+      #   sync: false
+      # Optional. Set to 1 to disable IndexNow pings. The key file is still served.
+      # - key: INDEXNOW_DISABLED
+      #   value: "0"
       # Voice Planner (/voice-planner): Google Calendar/Tasks + OpenAI transcription/parsing
       - key: OPENAI_API_KEY
         sync: false

@@ -6,6 +6,7 @@ import DealPreview, { DealPreviewTrackCta } from '../components/DealPreview';
 import { getDealShareUrl } from '../utils/dealShareUrl';
 import { productJsonLd } from '../utils/productJsonLd';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
+import TelegramChannelCta from '../components/TelegramChannelCta';
 
 export default function DealLandingPage() {
   const { dealId } = useParams();
@@ -76,6 +77,9 @@ export default function DealLandingPage() {
             deal ? (
               <>
                 <DealPreviewTrackCta deal={deal} />
+                <div className="flex justify-center">
+                  <TelegramChannelCta variant="button" />
+                </div>
                 <button
                   type="button"
                   onClick={copyShareLink}

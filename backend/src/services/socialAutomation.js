@@ -5,6 +5,37 @@
 
 import { prepare, saveDatabase } from '../config/database.js';
 
+function escapeTelegram(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/** Round-robin the highest deals so the digest is not five items from one category. */
+export function pickDealsAcrossCategories(deals, limit = 5) {
+  const buckets = new Map();
+  for (const deal of deals || []) {
+    const key = String(deal.category_name || 'Other');
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(deal);
+  }
+  const queues = [...buckets.values()];
+  const picked = [];
+  while (picked.length < limit) {
+    let added = false;
+    for (const queue of queues) {
+      const next = queue.shift();
+      if (!next) continue;
+      picked.push(next);
+      added = true;
+      if (picked.length >= limit) break;
+    }
+    if (!added) break;
+  }
+  return picked;
+}
+
 class SocialAutomationService {
   constructor() {
     this.minDiscount = Number(process.env.TELEGRAM_MIN_DISCOUNT) || 15;
@@ -373,6 +404,143 @@ class SocialAutomationService {
   /**
    * Get posting statistics
    */
+  isDailyDigestEnabled() {
+    return String(process.env.TELEGRAM_DAILY_DIGEST || '').trim() !== '0';
+  }
+
+  digestAlreadyPostedToday() {
+    try {
+      const row = prepare('SELECT value FROM settings WHERE key = ?').get('telegram_daily_digest_day');
+      return String(row?.value || '') === new Date().toISOString().slice(0, 10);
+    } catch {
+      return false;
+    }
+  }
+
+  markDigestPostedToday() {
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      prepare(
+        'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
+      ).run('telegram_daily_digest_day', day);
+      saveDatabase();
+    } catch (error) {
+      console.error('Error recording Telegram digest day:', error.message || error);
+    }
+  }
+
+  /**
+   * Top active deals spread across categories. Prefers higher published discounts.
+   */
+  selectDailyDigestDeals(limit = 5) {
+    try {
+      const rows = prepare(`
+        SELECT
+          d.id, d.title, d.image_url, d.original_price, d.current_price,
+          d.discount_percent, d.currency, d.source,
+          c.name as category_name
+        FROM deals d
+        LEFT JOIN categories c ON d.category_id = c.id
+        WHERE d.is_active = 1
+        ORDER BY
+          CASE WHEN COALESCE(d.discount_percent, 0) > 0
+            AND COALESCE(d.original_price, 0) > COALESCE(d.current_price, 0)
+            THEN 0 ELSE 1 END,
+          COALESCE(d.discount_percent, 0) DESC,
+          d.updated_at DESC,
+          d.id DESC
+      `).all();
+      return pickDealsAcrossCategories(rows, limit);
+    } catch (error) {
+      console.error('Error selecting daily digest deals:', error.message || error);
+      return [];
+    }
+  }
+
+  buildDailyDigestMessage(deals) {
+    const disclosure = 'DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you.';
+    const lines = [
+      '<b>Today\'s top DealsLuxy deals</b>',
+      ''
+    ];
+    deals.forEach((deal, index) => {
+      const url = `https://dealsluxy.com/deal/${deal.id}?utm_source=telegram&utm_medium=social&utm_campaign=daily_digest`;
+      const current = Number(deal.current_price);
+      const original = Number(deal.original_price);
+      const priced = Number(deal.discount_percent) > 0 && Number.isFinite(original) && Number.isFinite(current) && original > current;
+      const priceLine = priced
+        ? `$${current.toFixed(0)} (was $${original.toFixed(0)}, ${Math.round(Number(deal.discount_percent))}% off)`
+        : `$${Number.isFinite(current) ? current.toFixed(0) : deal.current_price}`;
+      const category = deal.category_name ? ` · ${deal.category_name}` : '';
+      lines.push(`${index + 1}. <a href="${url}">${escapeTelegram(deal.title || 'Deal')}</a>${escapeTelegram(category)}`);
+      lines.push(`   ${priceLine}`);
+    });
+    lines.push('');
+    lines.push('<a href="https://dealsluxy.com/?utm_source=telegram&utm_medium=social&utm_campaign=daily_digest">dealsluxy.com</a>');
+    lines.push('');
+    lines.push(disclosure);
+    return lines.join('\n');
+  }
+
+  /**
+   * Post at most one digest per UTC day unless force is true (admin test).
+   */
+  async postDailyDigest({ force = false } = {}) {
+    if (!force && !this.isDailyDigestEnabled()) {
+      console.log('📱 Telegram daily digest disabled (TELEGRAM_DAILY_DIGEST=0)');
+      return { skipped: true, reason: 'disabled' };
+    }
+    if (!force && this.digestAlreadyPostedToday()) {
+      console.log('📱 Telegram daily digest already posted today');
+      return { skipped: true, reason: 'already_posted' };
+    }
+    if (!this.isTelegramConfigured()) {
+      console.log('⚠️ Telegram not configured — skip daily digest');
+      return { skipped: true, reason: 'not_configured' };
+    }
+
+    const deals = this.selectDailyDigestDeals(5);
+    if (!deals.length) {
+      console.log('📱 Telegram daily digest skipped (no active deals)');
+      return { skipped: true, reason: 'no_deals' };
+    }
+
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    const channelIds = this.getChannelIds();
+    const text = this.buildDailyDigestMessage(deals);
+    let successCount = 0;
+    for (const channelId of channelIds) {
+      try {
+        const response = await fetch(
+          `https://api.telegram.org/bot${botToken}/sendMessage`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: channelId,
+              text,
+              parse_mode: 'HTML',
+              disable_web_page_preview: false
+            })
+          }
+        );
+        const data = await response.json();
+        this.logTelegramApiFailure(channelId, data);
+        if (data?.ok) successCount++;
+      } catch (error) {
+        console.error(`Error posting digest to ${channelId}:`, error.message);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    if (successCount > 0) {
+      this.markDigestPostedToday();
+      console.log(`✅ Telegram daily digest posted to ${successCount}/${channelIds.length} channel(s)`);
+      return { ok: true, channels: successCount, dealIds: deals.map((deal) => deal.id) };
+    }
+    return { ok: false, channels: 0, dealIds: deals.map((deal) => deal.id) };
+  }
+
   getStats(days = 7) {
     try {
       const total = prepare(`

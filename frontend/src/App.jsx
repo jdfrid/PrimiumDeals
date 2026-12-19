@@ -6,6 +6,7 @@ import TodaysDealsPage from './pages/TodaysDealsPage';
 import CategoryPage from './pages/CategoryPage';
 import BrandPage from './pages/BrandPage';
 import LandingPage from './pages/LandingPage';
+import CollectionLandingPage from './pages/CollectionLandingPage';
 import ContactPage from './pages/ContactPage';
 import TermsPage from './pages/TermsPage';
 import PrivacyPage from './pages/PrivacyPage';
@@ -31,6 +32,10 @@ function App() {
         <Route path="designer-sale" element={<LandingPage />} />
         <Route path="luxury-watches-sale" element={<LandingPage />} />
         <Route path="designer-bags-sale" element={<LandingPage />} />
+        <Route path="gifts-under-100" element={<CollectionLandingPage />} />
+        <Route path="best-watches-under-100" element={<CollectionLandingPage />} />
+        <Route path="best-sunglasses-under-150" element={<CollectionLandingPage />} />
+        <Route path="end-of-year-sale" element={<CollectionLandingPage />} />
         <Route path="contact" element={<ContactPage />} />
         <Route path="terms" element={<TermsPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
