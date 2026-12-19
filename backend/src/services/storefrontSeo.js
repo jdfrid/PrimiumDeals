@@ -197,7 +197,7 @@ export function dealJsonLd(deal) {
     availability: 'https://schema.org/InStock',
     seller: {
       '@type': 'Organization',
-      name: sellerNameForSource(deal.source)
+      name: sellerNameForSource(deal.source, deal.seller_name)
     }
   };
   if (discount > 0 && Number.isFinite(original) && Number.isFinite(current) && original > current) {

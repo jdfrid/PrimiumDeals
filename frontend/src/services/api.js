@@ -217,6 +217,10 @@ class ApiService {
     return this.request(`/rules/${id}/execute`, { method: 'POST' });
   }
 
+  async syncCjCatalog() {
+    return this.request('/admin/cj/sync', { method: 'POST' });
+  }
+
   async getRuleLogs(id) {
     return this.request(`/rules/${id}/logs`);
   }

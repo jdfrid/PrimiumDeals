@@ -31,7 +31,7 @@ function DealCard({ deal }) {
             </div>
           )}
           <div className="absolute end-2 top-2 max-w-[46%]">
-            <SourceBadge source={deal.source} />
+            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
           </div>
         </div>
         <div className="flex flex-1 flex-col p-4">

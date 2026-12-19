@@ -1,10 +1,10 @@
-import { ALIEXPRESS_OFFICIAL_BRANDS, DEFAULT_LUXURY_BRANDS, titleMatchesBrand } from './dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, titleMatchesBrand } from './dealCuration.js';
 import { brandFromTitle, diversifyDealPages } from './catalogDiversity.js';
 
 /** Same public predicate as GET /api/public/deals: active rows only. */
 export const PUBLIC_DEAL_SQL = `
   SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-         d.currency, d.condition, d.source, d.created_at, d.updated_at, d.is_active,
+         d.currency, d.condition, d.source, d.seller_name, d.created_at, d.updated_at, d.is_active,
          c.name AS category_name
   FROM deals d
   LEFT JOIN categories c ON d.category_id = c.id
@@ -134,16 +134,20 @@ export function toSlug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-export function sellerNameForSource(source) {
-  const key = String(source || '').toLowerCase();
+export function sellerNameForSource(source, merchantName) {
+  const merchant = String(merchantName || '').trim();
+  const key = String(source || '').trim().toLowerCase();
+  if ((key === 'cj' || key === 'ashford') && merchant) return merchant;
+  if (key === 'cj' || key === 'ashford') return 'Ashford';
   if (key === 'aliexpress') return 'AliExpress';
   if (key === 'banggood') return 'Banggood';
-  return 'eBay';
+  if (!key || key === 'ebay') return 'eBay';
+  return key.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
 export function brandDirectory(extraNames = []) {
   const seen = new Map();
-  for (const name of [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS, ...extraNames]) {
+  for (const name of [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS, ...CJ_AUTHORIZED_BRANDS, ...extraNames]) {
     const label = String(name || '').trim();
     const slug = toSlug(label);
     if (!slug) continue;
@@ -322,7 +326,7 @@ export function loadDealById(prepare, id) {
   try {
     return prepare(
       `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-              d.currency, d.condition, d.source, d.created_at, d.updated_at, d.is_active,
+              d.currency, d.condition, d.source, d.seller_name, d.created_at, d.updated_at, d.is_active,
               c.name AS category_name
        FROM deals d
        LEFT JOIN categories c ON d.category_id = c.id
@@ -428,7 +432,7 @@ function renderDealItems(deals, names) {
     const id = Number(deal.id);
     if (!Number.isInteger(id)) return '';
     const brand = brandFromTitle(deal.title, names) || '';
-    const source = sellerNameForSource(deal.source);
+    const source = sellerNameForSource(deal.source, deal.seller_name);
     const image = safeImageUrl(deal.image_url);
     const img = image
       ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(deal.title || 'Deal')}">`
@@ -479,7 +483,7 @@ export function renderStorefrontSnapshot({
       ${brand ? `<p>Brand ${escapeHtml(brand)}</p>` : ''}
       <p>Current price ${escapeHtml(current)}</p>
       ${original}
-      <p>Source ${escapeHtml(sellerNameForSource(focusDeal.source))}</p>
+      <p>Source ${escapeHtml(sellerNameForSource(focusDeal.source, focusDeal.seller_name))}</p>
       <p><a href="/deal/${Number(focusDeal.id)}">${escapeHtml(focusDeal.title || 'Deal')}</a></p>
       ${category ? `<p><a href="/category/${category.slug}">${escapeHtml(category.heading)}</a></p>` : ''}
       ${brandEntry ? `<p><a href="/brand/${brandEntry.slug}">${escapeHtml(brandEntry.name)}</a></p>` : ''}
@@ -544,17 +548,20 @@ export function renderRss(deals, { origin = 'https://dealsluxy.com', limit = 50 
     const link = rssDealLink(origin, deal);
     const current = formatMoney(deal.current_price, deal.currency);
     const original = hasOriginalPrice(deal) ? formatMoney(deal.original_price, deal.currency) : '';
+    const seller = sellerNameForSource(deal.source, deal.seller_name);
     const description = original ? `${current} (was ${original})` : current;
     return `    <item>
       <title>${xmlEscape(deal.title || 'Deal')}</title>
       <link>${xmlEscape(link)}</link>
       <guid isPermaLink="true">${xmlEscape(link)}</guid>
       <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
-      <description>${xmlEscape(description)}</description>${rssMediaTags(deal)}
+      <description>${xmlEscape(description)}</description>
+      <dc:creator>${xmlEscape(seller)}</dc:creator>
+      <source>${xmlEscape(seller)}</source>${rssMediaTags(deal)}
     </item>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>DealsLuxy</title>
     <link>${origin}/</link>
@@ -575,18 +582,21 @@ export function renderCategoryRss(deals, category, { origin = 'https://dealsluxy
     const priced = hasPublishedDiscount(deal);
     const original = priced ? formatMoney(deal.original_price, deal.currency) : '';
     const discount = priced ? `${publishedDiscountPercent(deal)}% off` : '';
+    const seller = sellerNameForSource(deal.source, deal.seller_name);
     const description = priced ? `${current} (was ${original}, ${discount})` : current;
     return `    <item>
       <title>${xmlEscape(title)}</title>
       <link>${xmlEscape(link)}</link>
       <guid isPermaLink="true">${xmlEscape(link)}</guid>
       <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
-      <description>${xmlEscape(description)}</description>${rssMediaTags(deal)}
+      <description>${xmlEscape(description)}</description>
+      <dc:creator>${xmlEscape(seller)}</dc:creator>
+      <source>${xmlEscape(seller)}</source>${rssMediaTags(deal)}
     </item>`;
   }).join('\n');
   const self = `${origin}/rss/${category.slug}.xml`;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>DealsLuxy ${xmlEscape(category.heading || category.name)}</title>
     <link>${origin}/category/${category.slug}</link>

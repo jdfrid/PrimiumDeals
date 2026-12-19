@@ -55,6 +55,20 @@ export default function Dashboard() {
           <a href="/admin/rules" className="glass rounded-xl p-4 hover:bg-midnight-800/50 transition-colors">
             <Clock className="text-gold-400 mb-2" size={24} /><p className="font-medium">Query Rules</p><p className="text-sm text-midnight-400">Configure eBay searches</p>
           </a>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const result = await api.syncCjCatalog();
+                alert(result?.skipped ? 'CJ sync skipped: CJ_API_TOKEN is not set.' : `CJ sync finished. Added ${result?.itemsAdded || 0}, updated ${result?.itemsUpdated || 0}.`);
+              } catch (error) {
+                alert(error.message || 'CJ sync failed');
+              }
+            }}
+            className="glass rounded-xl p-4 text-start hover:bg-midnight-800/50 transition-colors"
+          >
+            <ShoppingBag className="text-gold-400 mb-2" size={24} /><p className="font-medium">Sync Ashford / CJ</p><p className="text-sm text-midnight-400">Import CJ Affiliate products</p>
+          </button>
           <a href="/" target="_blank" className="glass rounded-xl p-4 hover:bg-midnight-800/50 transition-colors">
             <TrendingUp className="text-gold-400 mb-2" size={24} /><p className="font-medium">View Site</p><p className="text-sm text-midnight-400">See the public frontend</p>
           </a>

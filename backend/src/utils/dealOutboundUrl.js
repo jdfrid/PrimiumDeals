@@ -26,7 +26,7 @@ export function legacyEbayListingId(ebayItemId) {
 
 /** Prefer /itm/ URL when stored link is search-like but item id exists. */
 export function resolveDealOutboundUrl(deal) {
-  const source = (deal.source || 'ebay').toLowerCase();
+  const source = String(deal.source || 'ebay').toLowerCase();
   const stored = deal.ebay_url || '';
   if (source !== 'ebay') return stored;
 

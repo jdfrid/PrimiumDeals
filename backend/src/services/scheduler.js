@@ -4,6 +4,7 @@ import { prepare, saveDatabase, getDb } from '../config/database.js';
 import ebayService from './ebayService.js';
 import banggoodService from './banggoodService.js';
 import aliexpressService from './aliexpressService.js';
+import { syncCjCatalog, backfillCjIfEmpty } from './cjSync.js';
 import { clearFabricatedDiscounts } from './dealPricing.js';
 import { applyCatalogCuration, aliexpressRejectionReason, brandsForSetting, titleMatchesBrand, ebayRejectionReason, listingRejectionReason, upgradeEbayImageUrl } from './dealCuration.js';
 import {
@@ -44,6 +45,16 @@ class Scheduler {
     // Cleanup old deals daily at 2 AM
     cron.schedule('0 2 * * *', () => this.cleanupOldDeals());
 
+    // CJ / Ashford catalog sync daily at 4 AM. No-ops when CJ_API_TOKEN is unset.
+    cron.schedule('0 4 * * *', async () => {
+      console.log('CJ scheduled catalog sync...');
+      try {
+        await syncCjCatalog();
+      } catch (err) {
+        console.error('CJ scheduled sync error:', err.message);
+      }
+    });
+
     // Social media automation - every 4 hours
     cron.schedule('0 */4 * * *', async () => {
       console.log('📱 Running social media automation...');
@@ -75,7 +86,7 @@ class Scheduler {
       }
     });
 
-    console.log(`✅ Scheduled ${rules.length} query rules + social media + banner generation`);
+    console.log(`✅ Scheduled ${rules.length} query rules + social media + banner generation + CJ catalog sync`);
   }
 
   scheduleRule(rule) {
@@ -660,6 +671,10 @@ class Scheduler {
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     console.log('🚀 Startup rule import finished');
+  }
+
+  backfillCjIfEmpty() {
+    return backfillCjIfEmpty();
   }
 
   refreshRule(ruleId) {

@@ -65,6 +65,9 @@ test('unauthenticated admin reset, user listing, and debug routes are not availa
 
     const clearDeals = await fetch(`http://127.0.0.1:${port}/api/debug/clear-deals`);
     assert.equal(clearDeals.status, 401);
+
+    const cjSync = await fetch(`http://127.0.0.1:${port}/api/admin/cj/sync`, { method: 'POST' });
+    assert.equal(cjSync.status, 401);
   });
 });
 

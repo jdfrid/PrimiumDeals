@@ -225,6 +225,7 @@ async function runDeferredInit() {
   curateExistingCatalog();
   scheduler.init();
   if (!scheduler.runStartupImportIfNeeded()) scheduler.backfillAliExpressIfEmpty();
+  scheduler.backfillCjIfEmpty();
   submitStartupIndexNow(prepare).catch((error) => {
     console.error('IndexNow: startup submission failed:', error.message || error);
   });

@@ -42,6 +42,17 @@ services:
         sync: false
       - key: ALIEXPRESS_TRACKING_ID
         sync: false
+      # Optional CJ Affiliate. Missing CJ_API_TOKEN skips Ashford imports and leaves other sources running.
+      - key: CJ_API_TOKEN
+        sync: false
+      - key: CJ_COMPANY_ID
+        sync: false
+      - key: CJ_PROPERTY_ID
+        sync: false
+      - key: CJ_ASHFORD_ADVERTISER_ID
+        sync: false
+      - key: CJ_PARTNER_IDS
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

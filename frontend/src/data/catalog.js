@@ -137,9 +137,13 @@ export function inferBrandName(title) {
   return best;
 }
 
-export function sellerNameForSource(source) {
-  const key = String(source || '').toLowerCase();
+export function sellerNameForSource(source, merchantName) {
+  const merchant = String(merchantName || '').trim();
+  const key = String(source || '').trim().toLowerCase();
+  if ((key === 'cj' || key === 'ashford') && merchant) return merchant;
+  if (key === 'cj' || key === 'ashford') return 'Ashford';
   if (key === 'aliexpress') return 'AliExpress';
   if (key === 'banggood') return 'Banggood';
-  return 'eBay';
+  if (!key || key === 'ebay') return 'eBay';
+  return key.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
