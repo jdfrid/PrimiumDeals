@@ -1,6 +1,7 @@
 import { prepare } from '../config/database.js';
 import { brandsForSetting, titleMatchesBrand } from '../services/dealCuration.js';
 import { diversifyDealPages } from '../services/catalogDiversity.js';
+import { collectionBySlug, selectCollectionDeals } from '../services/storefrontContent.js';
 
 export const getDeals = (req, res) => {
   const { page = 1, limit = 20, category, minDiscount = 0, search, active = 1 } = req.query;
@@ -95,7 +96,7 @@ export const toggleDealActive = (req, res) => {
 };
 
 export const getPublicDeals = (req, res) => {
-  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source, brand } = req.query;
+  const { page = 1, limit = 50, category, search, sort = 'featured', seed, source, brand, collection } = req.query;
   const brandName = String(brand || '').trim();
   const offset = (page - 1) * limit;
   // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
@@ -136,8 +137,13 @@ export const getPublicDeals = (req, res) => {
     params.push(source);
   }
   
+  const collectionPage = collectionBySlug(collection);
+  if (collection && !collectionPage) {
+    return res.status(404).json({ error: 'Unknown collection' });
+  }
+
   const { count } = prepare(countSql).get(...params);
-  const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all') && !brandName;
+  const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all') && !brandName && !collectionPage;
 
   // Seed is interpolated into ORDER BY, so it must be an integer.
   const parsedSeed = Number.parseInt(seed, 10);
@@ -167,6 +173,22 @@ export const getPublicDeals = (req, res) => {
   const responseSeed = sort === 'random' ? randomSeed : undefined;
   const pageNumber = parseInt(page, 10) || 1;
   const pageSize = parseInt(limit, 10) || 50;
+
+  if (collectionPage) {
+    const ordered = prepare(sql).all(...params);
+    const matched = selectCollectionDeals(collectionPage, ordered, { limit: ordered.length || 1 });
+    const total = matched.length;
+    const start = Math.max(0, (pageNumber - 1) * pageSize);
+    return res.json({
+      deals: matched.slice(start, start + pageSize),
+      pagination: {
+        page: pageNumber,
+        limit: pageSize,
+        total,
+        pages: Math.max(1, Math.ceil(total / pageSize) || 1)
+      }
+    });
+  }
 
   if (brandName) {
     const ordered = prepare(sql).all(...params);

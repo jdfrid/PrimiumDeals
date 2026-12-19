@@ -54,6 +54,16 @@ class Scheduler {
       }
     });
 
+    // Daily Telegram digest at 15:00 UTC (17:00 Israel winter time)
+    cron.schedule('0 15 * * *', async () => {
+      console.log('📱 Running Telegram daily digest...');
+      try {
+        await socialAutomation.postDailyDigest();
+      } catch (err) {
+        console.error('Telegram daily digest error:', err.message);
+      }
+    });
+
     // Generate banners for new deals - every 2 hours
     cron.schedule('0 */2 * * *', async () => {
       console.log('🎨 Auto-generating banners...');
@@ -174,6 +184,7 @@ class Scheduler {
       errorMessage = null;
     const searchErrors = [];
     const newDealIds = [];
+    const updatedDealIds = [];
     const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
     const luxuryBrands = brandsForSetting(brandRow);
     const ruleMinDiscount = rule.min_discount ?? 10;
@@ -469,12 +480,14 @@ class Scheduler {
             if (existingDeal.current_price !== item.currentPrice || existingDeal.discount_percent !== item.discountPercent) {
               itemsUpdated++;
             }
+            updatedDealIds.push(Number(existingDeal.id));
           } else {
             const duplicateCheck = prepare('SELECT id FROM deals WHERE source_item_id = ?').get(itemId);
             if (duplicateCheck) {
               prepare(
                 'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
               ).run(item.title, item.imageUrl, item.originalPrice, item.currentPrice, item.discountPercent, item.hasRealDiscount ? 1 : 0, item.currency, item.condition || 'New', itemUrl, dbCategoryId, source, duplicateCheck.id);
+              updatedDealIds.push(Number(duplicateCheck.id));
             } else {
               const insertResult = prepare(
                 'INSERT INTO deals (ebay_item_id, source_item_id, source, title, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -579,6 +592,12 @@ class Scheduler {
       console.log(`❌ Rule "${rule.name}" failed: ${errorMessage}`);
     } else {
       console.log(`✅ Rule "${rule.name}" completed: ${itemsFound} found, ${itemsAdded} added, ${itemsUpdated} updated, ${itemsRemoved} removed`);
+      try {
+        const { notifyDealSync } = await import('./indexNow.js');
+        notifyDealSync({ addedIds: newDealIds, updatedIds: updatedDealIds });
+      } catch (indexErr) {
+        console.error('IndexNow after rule run:', indexErr.message || indexErr);
+      }
     }
 
     return {

@@ -10,6 +10,8 @@ import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import SourceBadge from '../components/SourceBadge';
 import { trackOutboundDealClick } from '../utils/analytics';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
+import TelegramChannelCta from '../components/TelegramChannelCta';
+import { COLLECTION_PAGES } from '../data/collections';
 
 function DealCard({ deal }) {
   const showDiscount = hasDisplayedDiscount(deal);
@@ -392,6 +394,8 @@ export default function HomePage() {
         </div>
       </div>
 
+      <TelegramChannelCta />
+
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
         {/* Toolbar */}
@@ -505,7 +509,7 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="bg-gray-900 text-white">
         <div className="container mx-auto px-4 py-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {/* About */}
             <div>
               <SiteLogo showLink={false} variant="dark" size="md" className="mb-4" />
@@ -525,6 +529,18 @@ export default function HomePage() {
               </ul>
             </div>
             
+            {/* Collections */}
+            <div>
+              <h3 className="font-bold mb-4">Collections</h3>
+              <ul className="space-y-2 text-gray-400 text-sm">
+                {COLLECTION_PAGES.map((page) => (
+                  <li key={page.slug}>
+                    <a href={page.path} className="hover:text-white transition-colors">{page.heading}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
             {/* Popular Brands */}
             <div>
               <h3 className="font-bold mb-4">Popular Brands</h3>

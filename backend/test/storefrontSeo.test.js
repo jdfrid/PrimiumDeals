@@ -10,10 +10,11 @@ import {
   resolveMeta,
   robotsAllows,
   robotsTxt,
+  sendCategoryRss,
   sendStorefront,
   sitemapDocument
 } from '../src/services/storefrontSeo.js';
-import { renderRss, selectSnapshotDeals, toSlug } from '../src/services/storefrontContent.js';
+import { dealInCategory, categoryBySlug, renderCategoryRss, renderRss, selectCollectionDeals, collectionByPath, selectSnapshotDeals, toSlug } from '../src/services/storefrontContent.js';
 
 const shell = `<!DOCTYPE html><html><head>
 <title>DealsLuxy | Luxury Deals</title>
@@ -103,6 +104,10 @@ test('sitemap lists static pages and active deals, and splits when the catalog i
   );
   assert.match(small.body, /https:\/\/dealsluxy\.com\/deal\/1/);
   assert.match(small.body, /https:\/\/dealsluxy\.com\/privacy/);
+  assert.match(small.body, /https:\/\/dealsluxy\.com\/gifts-under-100/);
+  assert.match(small.body, /https:\/\/dealsluxy\.com\/best-watches-under-100/);
+  assert.match(small.body, /https:\/\/dealsluxy\.com\/best-sunglasses-under-150/);
+  assert.match(small.body, /https:\/\/dealsluxy\.com\/end-of-year-sale/);
   assert.match(small.body, /<lastmod>2026-12-01<\/lastmod>/);
 
   const rows = Array.from({ length: 1001 }, (_, i) => ({ id: i + 1, updated_at: '2026-12-01' }));
@@ -247,6 +252,8 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   assert.match(home.body, /href="\/brand\/coach"/);
   assert.match(home.body, /href="\/category\/handbags"/);
   assert.match(home.body, /application\/rss\+xml/);
+  assert.match(home.body, /\/rss\/watches\.xml/);
+  assert.match(home.body, /href="\/gifts-under-100"/);
   assert.match(home.body, /"@type":"ItemList"/);
 
   clearStorefrontCache();
@@ -301,4 +308,147 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   const second = selectSnapshotDeals('home', catalog, { brands: ['Coach', 'OLEVS'] });
   assert.deepEqual(first.map((row) => row.id), second.map((row) => row.id));
   assert.equal(first.some((row) => row.id === 6), false);
+});
+
+test('collection landing pages render unique snapshot copy, schema, and noindex when empty', () => {
+  const mensWatch = {
+    id: 11,
+    title: 'Invicta Pro Diver',
+    category_name: "Men's Watches",
+    source: 'ebay',
+    current_price: 79,
+    original_price: 120,
+    discount_percent: 34,
+    currency: 'USD',
+    image_url: 'https://i.ebayimg.com/images/g/invicta/s-l1600.jpg',
+    updated_at: '2026-12-05 08:00:00',
+    created_at: '2026-12-05 08:00:00',
+    is_active: 1
+  };
+  const sunglasses = {
+    id: 12,
+    title: 'Ray-Ban Aviator',
+    category_name: 'Sunglasses',
+    source: 'ebay',
+    current_price: 129,
+    original_price: 180,
+    discount_percent: 28,
+    currency: 'USD',
+    image_url: 'https://i.ebayimg.com/images/g/rayban/s-l1600.jpg',
+    updated_at: '2026-12-05 09:00:00',
+    created_at: '2026-12-05 09:00:00',
+    is_active: 1
+  };
+  const rows = [...catalog, mensWatch, sunglasses];
+  const prepare = (sql) => ({
+    all: () => rows.filter((row) => Number(row.is_active) !== 0),
+    get: (param) => {
+      if (String(sql).includes('settings')) return null;
+      return rows.find((row) => String(row.id) === String(param)) || null;
+    }
+  });
+  const shellWithRoot = shell.replace('</body>', '<div id="root"></div></body>');
+  const capture = () => {
+    const res = {
+      statusCode: 200,
+      body: '',
+      set() { return this; },
+      status(code) { this.statusCode = code; return this; },
+      type() { return this; },
+      send(body) { this.body = body; return this; }
+    };
+    return res;
+  };
+
+  assert.equal(dealInCategory(mensWatch, categoryBySlug('watches')), true);
+  assert.deepEqual(
+    selectCollectionDeals(collectionByPath('/best-watches-under-100'), rows).map((deal) => deal.id).sort((a, b) => a - b),
+    [8, 9, 11]
+  );
+  assert.equal(selectCollectionDeals(collectionByPath('/gifts-under-100'), rows).every((deal) => deal.current_price <= 100), true);
+  assert.equal(selectCollectionDeals(collectionByPath('/best-sunglasses-under-150'), rows).some((deal) => deal.id === 12), true);
+
+  clearStorefrontCache();
+  const gifts = capture();
+  sendStorefront({ path: '/gifts-under-100' }, gifts, { html: shellWithRoot, prepare });
+  assert.equal(gifts.statusCode, 200);
+  assert.match(gifts.body, /Holiday &amp; Luxury Gifts Under \$100/);
+  assert.match(gifts.body, /id="seo-snapshot"/);
+  assert.match(gifts.body, /BreadcrumbList/);
+  assert.match(gifts.body, /ItemList/);
+  assert.match(gifts.body, /rel="canonical" href="https:\/\/dealsluxy\.com\/gifts-under-100"/);
+  assert.match(gifts.body, /href="\/best-watches-under-100"/);
+  assert.match(gifts.body, /href="\/end-of-year-sale"/);
+  assert.match(gifts.body, /index, follow/);
+
+  clearStorefrontCache();
+  const watches = capture();
+  sendStorefront({ path: '/best-watches-under-100' }, watches, { html: shellWithRoot, prepare });
+  assert.equal(watches.statusCode, 200);
+  assert.match(watches.body, /Invicta Pro Diver/);
+  assert.match(watches.body, /Men's Watches/);
+  assert.match(watches.body, /\$100 or less/);
+
+  const sitemap = sitemapDocument(prepare, 'all');
+  assert.match(sitemap.body, /https:\/\/dealsluxy\.com\/gifts-under-100/);
+  assert.match(sitemap.body, /https:\/\/dealsluxy\.com\/best-sunglasses-under-150/);
+
+  clearStorefrontCache();
+  const emptyPrepare = () => ({ all: () => [], get: () => null });
+  const empty = capture();
+  sendStorefront({ path: '/end-of-year-sale' }, empty, { html: shellWithRoot, prepare: emptyPrepare });
+  assert.equal(empty.statusCode, 200);
+  assert.match(empty.body, /No current deals/);
+  assert.match(empty.body, /noindex/);
+  assert.match(empty.body, /id="seo-snapshot"/);
+});
+
+test('category RSS feeds use seller images, UTM links, and published discounts only', () => {
+  const xml = renderCategoryRss(catalog, categoryBySlug('watches'));
+  assert.match(xml, /<title>OLEVS Quartz Watch<\/title>/);
+  assert.match(xml, /utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=deals/);
+  assert.match(xml, /<enclosure url="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg"/);
+  assert.match(xml, /media:content/);
+  assert.match(xml, /USD 42\.00 \(was USD 60\.00/);
+  assert.equal(xml.includes('was USD 55'), false);
+  assert.match(xml, /USD 55\.00/);
+  assert.equal(xml.includes('Coach Leather'), false);
+
+  const handbags = renderCategoryRss([
+    ...catalog,
+    {
+      id: 21,
+      title: '  Coach   Tote  ',
+      category_name: "Women's Handbags",
+      current_price: 90,
+      currency: 'USD',
+      image_url: 'https://i.ebayimg.com/images/g/tote/s-l1600.jpg',
+      created_at: '2026-12-06',
+      is_active: 1
+    }
+  ], categoryBySlug('handbags'));
+  const toteItem = handbags.split('<item>').find((chunk) => chunk.includes('Coach Tote')) || '';
+  assert.match(toteItem, /<title>Coach Tote<\/title>/);
+  assert.match(toteItem, /<description>USD 90\.00<\/description>/);
+  assert.equal(toteItem.includes('was '), false);
+  assert.match(handbags, /Women's Handbags|Designer handbags|Luxury deals|DealsLuxy/);
+
+  const capture = () => {
+    const res = {
+      statusCode: 200,
+      body: '',
+      status(code) { this.statusCode = code; return this; },
+      type() { return this; },
+      send(body) { this.body = body; return this; }
+    };
+    return res;
+  };
+  const missing = capture();
+  sendCategoryRss({ params: { category: 'not-a-category' } }, missing, catalogPrepare());
+  assert.equal(missing.statusCode, 404);
+
+  const watches = capture();
+  sendCategoryRss({ params: { category: 'watches' } }, watches, catalogPrepare());
+  assert.equal(watches.statusCode, 200);
+  assert.match(watches.body, /rss\/watches\.xml/);
 });

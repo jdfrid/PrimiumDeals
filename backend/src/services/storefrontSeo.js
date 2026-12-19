@@ -7,8 +7,11 @@ import {
   brandDirectory,
   brandNames,
   brandsWithDeals,
+  CATEGORY_PAGES,
   categoriesWithDeals,
   categoryBySlug,
+  collectionByPath,
+  COLLECTION_PAGES,
   dealInCategory,
   dealsForBrand,
   landingCategory,
@@ -16,6 +19,7 @@ import {
   loadDealById,
   loadPublicDeals,
   newestStamp,
+  renderCategoryRss,
   renderRss,
   renderStorefrontSnapshot,
   selectSnapshotDeals,
@@ -230,6 +234,41 @@ function withList(meta, deals) {
   return list ? { ...meta, jsonLd: [...(meta.jsonLd || []), list] } : meta;
 }
 
+export function breadcrumbJsonLd(items) {
+  const list = (items || []).filter((item) => item && item.name && item.url);
+  if (!list.length) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: list.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      item: item.url
+    }))
+  };
+}
+
+function collectionMeta(page, deals) {
+  const canonical = canonicalUrl(page.path);
+  const crumbs = breadcrumbJsonLd([
+    { name: 'Home', url: canonicalUrl('/') },
+    { name: page.heading, url: canonical }
+  ]);
+  const meta = {
+    title: page.title,
+    heading: page.heading,
+    description: page.description,
+    intro: page.intro,
+    canonical,
+    jsonLd: [
+      webPageJsonLd({ title: page.title, description: page.description, url: canonical }),
+      crumbs
+    ].filter(Boolean)
+  };
+  return withList(meta, deals);
+}
+
 /**
  * @returns {null | {title: string, description: string, canonical: string, heading?: string, robots?: string, image?: string, jsonLd: object[]}}
  */
@@ -283,6 +322,14 @@ export function resolveMeta(pathname, deal, context = null) {
       canonical: canonicalUrl(pathName),
       jsonLd: [webPageJsonLd({ ...page, url: canonicalUrl(pathName) })]
     }, deals);
+  }
+  const collection = collectionByPath(pathName);
+  if (collection) {
+    const meta = collectionMeta(collection, deals);
+    if (context && (context.indexable === false || context.dealCount === 0)) {
+      return { ...meta, robots: 'noindex, follow' };
+    }
+    return meta;
   }
   const dealMatch = pathName.match(/^\/deal\/(\d+)$/);
   if (dealMatch) {
@@ -359,7 +406,10 @@ export function injectSeo(html, meta) {
   const blocks = (meta.jsonLd || [])
     .map((entry) => `<script type="application/ld+json">${JSON.stringify(entry).replace(/</g, '\\u003c')}</script>`)
     .join('\n');
-  const rss = `<link rel="alternate" type="application/rss+xml" title="DealsLuxy deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss.xml`)}">`;
+  const rss = [
+    `<link rel="alternate" type="application/rss+xml" title="DealsLuxy deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss.xml`)}">`,
+    ...CATEGORY_PAGES.map((category) => `<link rel="alternate" type="application/rss+xml" title="DealsLuxy ${escapeHtml(category.name)} deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss/${category.slug}.xml`)}">`)
+  ].join('\n');
   const headExtra = `${blocks ? `${blocks}\n` : ''}${rss}\n`;
   out = out.replace('</head>', `${headExtra}</head>`);
   return out;
@@ -439,6 +489,7 @@ function xmlEscape(value) {
 export function staticSitemapPaths() {
   const paths = Object.keys(STATIC_PAGES).filter((entry) => entry !== '/today' && entry !== '/new' && entry !== '/about');
   paths.push(...Object.keys(LANDINGS));
+  paths.push(...COLLECTION_PAGES.map((page) => page.path));
   return paths;
 }
 
@@ -552,6 +603,24 @@ export function sendRss(_req, res, prepare) {
   res.status(200).type('application/rss+xml').send(body);
 }
 
+export function sendCategoryRss(req, res, prepare) {
+  const slug = String(req.params.category || '').toLowerCase();
+  const category = categoryBySlug(slug);
+  if (!category) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
+  const cacheKey = `rss:${category.slug}`;
+  const hit = recall(cacheKey);
+  if (hit) {
+    res.status(200).type('application/rss+xml').send(hit);
+    return;
+  }
+  const body = renderCategoryRss(loadPublicDeals(prepare), category, { origin: CANONICAL_ORIGIN });
+  remember(cacheKey, body);
+  res.status(200).type('application/rss+xml').send(body);
+}
+
 export function readIndexHtml(distDir) {
   return fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
 }
@@ -588,6 +657,7 @@ function pageKind(pathname) {
   if (pathname === '/') return 'home';
   if (pathname === '/todays-deals' || pathname === '/today' || pathname === '/new') return 'today';
   if (LANDINGS[pathname]) return 'landing';
+  if (collectionByPath(pathname)) return 'collection';
   if (/^\/brand\/[a-z0-9-]+$/.test(pathname)) return 'brand';
   if (/^\/category\/[a-z0-9-]+$/.test(pathname)) return 'category';
   return 'static';
@@ -670,29 +740,34 @@ export function sendStorefront(req, res, { html, prepare }) {
   const kind = pageKind(pathname);
   const catalog = cachedCatalog(prepare);
   const brand = kind === 'brand' ? brandBySlug(pathname.split('/')[2]) : null;
+  const collection = kind === 'collection' ? collectionByPath(pathname) : null;
   const category = kind === 'category'
     ? categoryBySlug(pathname.split('/')[2])
-    : (kind === 'landing' ? landingCategory(pathname) : null);
+    : (kind === 'landing' ? landingCategory(pathname) : collection);
   const selected = selectSnapshotDeals(kind, catalog, {
     brand,
     category,
     brands: mixBrands(prepare)
   });
-  const indexable = kind === 'brand' || kind === 'category' ? selected.length > 0 : true;
+  const listingKind = kind === 'brand' || kind === 'category' || kind === 'collection';
+  const indexable = listingKind ? selected.length > 0 : true;
   const counted = kind === 'brand' && brand ? dealsForBrand(catalog, brand).length : selected.length;
   const meta = resolveMeta(pathname, null, {
     deals: selected,
     indexable: indexable && metaProbe.robots !== 'noindex, follow' && metaProbe.robots !== 'noindex, nofollow',
-    dealCount: kind === 'brand' || kind === 'category' ? counted : undefined
+    dealCount: listingKind ? counted : undefined
   });
-  const showDeals = kind === 'home' || kind === 'today' || kind === 'brand' || kind === 'category' || kind === 'landing';
+  const showDeals = kind === 'home' || kind === 'today' || kind === 'brand' || kind === 'category' || kind === 'landing' || kind === 'collection';
   finish(200, meta, renderStorefrontSnapshot({
     heading: meta.heading || meta.title,
-    intro: meta.description,
+    intro: meta.intro || meta.description,
     deals: selected,
     showDeals,
     emptyMessage: 'No current deals.',
     navCategories: categoriesWithDeals(catalog),
-    navBrands: brandsWithDeals(catalog)
+    navBrands: brandsWithDeals(catalog),
+    relatedCollections: kind === 'collection'
+      ? COLLECTION_PAGES.filter((page) => page.path !== pathname)
+      : []
   }));
 }
