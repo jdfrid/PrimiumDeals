@@ -116,6 +116,11 @@ Set these on the web service (see `render.yaml`). Values marked required must be
 | `ALIEXPRESS_APP_KEY` | no | AliExpress Open Platform app key. Imports are skipped when this or the secret is missing |
 | `ALIEXPRESS_APP_SECRET` | no | AliExpress app secret. Never commit it |
 | `ALIEXPRESS_TRACKING_ID` | no | Affiliate tracking id. Defaults to `default` |
+| `CJ_API_TOKEN` | no | CJ Affiliate personal access token. Imports are skipped when missing. Never commit it |
+| `CJ_COMPANY_ID` | no | CJ company id. Defaults to `7818884` |
+| `CJ_PROPERTY_ID` | no | CJ property / PID used for `linkCode`. Defaults to `101961042` |
+| `CJ_ASHFORD_ADVERTISER_ID` | no | Ashford advertiser id. Defaults to `2173013` |
+| `CJ_PARTNER_IDS` | no | Optional comma-separated CJ advertiser ids. Defaults to the Ashford advertiser id |
 
 Rotate any credential that was previously committed to this repository, then update the Render values. This app does not reset an existing admin password on startup.
 

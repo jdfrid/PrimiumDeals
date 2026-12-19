@@ -1,19 +1,17 @@
-const LABELS = {
-  aliexpress: 'AliExpress',
-  banggood: 'Banggood',
-  ebay: 'eBay'
-};
+import { sellerNameForSource } from '../data/catalog';
 
 const STYLES = {
   aliexpress: 'bg-red-600',
   banggood: 'bg-orange-500',
-  ebay: 'bg-blue-600'
+  ebay: 'bg-blue-600',
+  cj: 'bg-emerald-700',
+  ashford: 'bg-emerald-700'
 };
 
-export default function SourceBadge({ source, className = '' }) {
+export default function SourceBadge({ source, merchantName, className = '' }) {
   const key = String(source || 'ebay').toLowerCase();
-  const label = LABELS[key] || 'eBay';
-  const tone = STYLES[key] || STYLES.ebay;
+  const label = sellerNameForSource(source, merchantName);
+  const tone = STYLES[key] || 'bg-slate-600';
   return (
     <span
       className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold leading-tight text-white shadow ${tone} ${className}`}

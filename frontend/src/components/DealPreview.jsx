@@ -5,6 +5,7 @@ import { trackOutboundDealClick } from '../utils/analytics';
 import { inferBrandName } from '../data/catalog';
 import AffiliateDisclosure from './AffiliateDisclosure';
 import SourceBadge from './SourceBadge';
+import { sellerNameForSource } from '../data/catalog';
 
 function formatMoney(amount, currency = 'USD') {
   const n = Number(amount);
@@ -56,7 +57,7 @@ export default function DealPreview({ deal, loading, error, className = '', foot
           </div>
         )}
         <div className="absolute top-3 end-3 max-w-[46%]">
-          <SourceBadge source={deal.source} />
+          <SourceBadge source={deal.source} merchantName={deal.seller_name} />
         </div>
         {deal.category_name && (
           <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-sm px-2 py-1 rounded text-xs font-medium text-gray-600 shadow">
@@ -68,7 +69,7 @@ export default function DealPreview({ deal, loading, error, className = '', foot
       <div className="mt-6 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 leading-snug">{deal.title}</h1>
-          <SourceBadge source={deal.source} />
+          <SourceBadge source={deal.source} merchantName={deal.seller_name} />
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -91,7 +92,7 @@ export default function DealPreview({ deal, loading, error, className = '', foot
         )}
 
         <p className="text-sm text-gray-500 leading-relaxed border-t border-gray-100 pt-4">
-          This item is sold and fulfilled by the marketplace seller ({deal.source === 'banggood' ? 'Banggood' : deal.source === 'aliexpress' ? 'AliExpress' : 'eBay'}).
+          This item is sold and fulfilled by the marketplace seller ({sellerNameForSource(deal.source, deal.seller_name)}).
           We link out for convenience; pricing and availability are determined by the seller.
         </p>
       </div>

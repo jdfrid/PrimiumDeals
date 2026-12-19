@@ -18,7 +18,7 @@ export function productJsonLd(deal) {
       availability: 'https://schema.org/InStock',
       seller: {
         '@type': 'Organization',
-        name: sellerNameForSource(deal.source)
+        name: sellerNameForSource(deal.source, deal.seller_name)
       }
     }
   };

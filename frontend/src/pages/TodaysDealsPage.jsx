@@ -32,7 +32,7 @@ function DealCard({ deal, onShare }) {
             NEW
           </div>
           <div className="absolute bottom-2 end-2 max-w-[46%]">
-            <SourceBadge source={deal.source} />
+            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
           </div>
         </div>
         <div className="p-4">

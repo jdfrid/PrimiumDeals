@@ -100,7 +100,7 @@ export const getPublicDeals = (req, res) => {
   const brandName = String(brand || '').trim();
   const offset = (page - 1) * limit;
   // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
-  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
+  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, d.seller_name, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
   let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1';
   const params = [];
 
@@ -243,7 +243,7 @@ export const getPublicDealById = (req, res) => {
   const id = req.params.id;
   const deal = prepare(`
     SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-           d.currency, d.condition, d.ebay_url, d.source, c.name AS category_name, c.icon AS category_icon
+           d.currency, d.condition, d.ebay_url, d.source, d.seller_name, c.name AS category_name, c.icon AS category_icon
     FROM deals d
     LEFT JOIN categories c ON d.category_id = c.id
     WHERE d.id = ? AND d.is_active = 1

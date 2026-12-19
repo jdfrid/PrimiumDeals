@@ -1,4 +1,4 @@
-import { ALIEXPRESS_OFFICIAL_BRANDS, titleMatchesBrand } from './dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, titleMatchesBrand } from './dealCuration.js';
 
 function fold(value) {
   return String(value || '')
@@ -29,7 +29,7 @@ function isAliExpressDeal(deal) {
 function brandsForMix(brands) {
   const seen = new Set();
   const out = [];
-  for (const brand of [...(brands || []), ...ALIEXPRESS_OFFICIAL_BRANDS]) {
+  for (const brand of [...(brands || []), ...ALIEXPRESS_OFFICIAL_BRANDS, ...CJ_AUTHORIZED_BRANDS]) {
     const key = fold(brand);
     if (!key || seen.has(key)) continue;
     seen.add(key);

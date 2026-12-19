@@ -314,6 +314,50 @@ export function isReputableEbaySeller(seller = {}) {
   return Number.isFinite(percent) && Number.isFinite(score) && percent >= 98 && score >= 500;
 }
 
+/** Ashford / CJ authorized houses that are not on the eBay luxury allow-list. */
+export const CJ_AUTHORIZED_BRANDS = [
+  'Maui Jim',
+  'Oliver Peoples',
+  'Paul Smith',
+  'Roberto Cavalli',
+  'GV2',
+  'GV2 by Gevril',
+  'Gevril',
+  'Garrett Leight',
+  'Movado',
+  'Citizen',
+  'Tissot',
+  'Hamilton',
+  'Bulova',
+  'Oakley',
+  'Persol',
+  'Swarovski'
+];
+
+export function cjBrandsForAllowList(brands) {
+  if (!brands || brands.length === 0) return [];
+  const seen = new Set();
+  const out = [];
+  for (const brand of [...brands, ...CJ_AUTHORIZED_BRANDS]) {
+    const key = fold(brand);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(String(brand).trim());
+  }
+  return out;
+}
+
+export function cjCatalogRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
+  return listingRejectionReason({
+    title,
+    condition,
+    brands: cjBrandsForAllowList(brands),
+    discountPercent,
+    originalPrice,
+    currentPrice
+  });
+}
+
 export function listingRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
   if (!isNewRetailCondition(condition)) return 'condition';
   const name = String(title || '');
@@ -487,12 +531,19 @@ export function applyCatalogCuration(db, rows, brands) {
             seller: row,
             ...pricing
           })
-        : listingRejectionReason({
-            title: row.title,
-            condition: row.condition,
-            brands,
-            ...pricing
-          });
+        : source === 'cj'
+          ? cjCatalogRejectionReason({
+              title: row.title,
+              condition: row.condition || 'New',
+              brands,
+              ...pricing
+            })
+          : listingRejectionReason({
+              title: row.title,
+              condition: row.condition,
+              brands,
+              ...pricing
+            });
     if (reason) {
       db.run('UPDATE deals SET is_active = 0 WHERE id = ?', [row.id]);
       deactivated++;
