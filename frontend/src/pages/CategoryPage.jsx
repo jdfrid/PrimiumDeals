@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Tag, Clock, Filter, TrendingDown, ShoppingBag, Grid, List } from 'lucide-react';
+import { ChevronRight, Tag, Clock, Filter, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
 import NewsletterFooter from '../components/NewsletterFooter';
-import { hasDisplayedDiscount } from '../utils/dealDisplay';
-import SourceBadge from '../components/SourceBadge';
-import { trackOutboundDealClick } from '../utils/analytics';
+import DealCard from '../components/DealCard';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
+import { brandBySlug } from '../data/catalog';
 
 // Category configurations with SEO data
 const CATEGORIES = {
@@ -14,7 +13,7 @@ const CATEGORIES = {
     name: 'Watches',
     title: 'Luxury Watches Sale',
     subtitle: 'Recognized luxury watches',
-    description: 'Discover incredible deals on luxury watches. Rolex, Omega, TAG Heuer, Cartier and more prestigious brands at unbeatable prices.',
+    description: 'Discover deals on recognized luxury watches from marketplace sellers. A discount is shown only when the seller published an original price.',
     icon: '⌚',
     color: 'from-blue-600 to-blue-800',
     relatedBrands: ['rolex', 'omega', 'tag-heuer', 'cartier'],
@@ -24,7 +23,7 @@ const CATEGORIES = {
     name: 'Handbags',
     title: 'Designer Handbags Sale',
     subtitle: 'Designer handbags',
-    description: 'Shop authentic designer handbags at amazing prices. Louis Vuitton, Gucci, Prada, Chanel and more luxury brands.',
+    description: 'Shop designer handbags from recognized houses. A discount is shown only when the seller published an original price.',
     icon: '👜',
     color: 'from-pink-600 to-rose-700',
     relatedBrands: ['louis-vuitton', 'gucci', 'prada', 'chanel', 'hermes'],
@@ -34,7 +33,7 @@ const CATEGORIES = {
     name: 'Jewelry',
     title: 'Fine Jewelry Sale',
     subtitle: 'Fine jewelry',
-    description: 'Exquisite jewelry from top designers. Diamonds, gold, silver and precious gems at exceptional prices.',
+    description: 'Jewelry from recognized brands. A discount is shown only when the seller published an original price.',
     icon: '💎',
     color: 'from-purple-600 to-purple-800',
     relatedBrands: ['cartier', 'tiffany'],
@@ -54,7 +53,7 @@ const CATEGORIES = {
     name: 'Shoes',
     title: 'Designer Shoes Sale',
     subtitle: 'Luxury footwear',
-    description: 'Step into luxury with designer shoes. Louboutin, Jimmy Choo, Gucci and more at amazing prices.',
+    description: 'Designer shoes from recognized brands. A discount is shown only when the seller published an original price.',
     icon: '👟',
     color: 'from-red-600 to-red-800',
     relatedBrands: ['gucci', 'balenciaga', 'prada'],
@@ -82,80 +81,6 @@ const CATEGORIES = {
   }
 };
 
-function DealCard({ deal }) {
-  const showDiscount = hasDisplayedDiscount(deal);
-  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
-  
-  const handleClick = () => {
-    trackOutboundDealClick(deal);
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'select_item', {
-        item_list_name: 'Category Page',
-        items: [{
-          item_id: deal.id?.toString(),
-          item_name: deal.title?.substring(0, 100),
-          item_category: deal.category_name,
-          price: deal.current_price
-        }]
-      });
-    }
-  };
-  
-  return (
-    <div className="group bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 flex flex-col">
-      <Link
-        to={`/deal/${deal.id}`}
-        onClick={handleClick}
-        className="block flex flex-col flex-1 min-h-0"
-      >
-        <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
-            alt={deal.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-          {showDiscount && (
-            <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-              -{deal.discount_percent}%
-            </div>
-          )}
-          <div className="absolute top-2 end-2 max-w-[46%]">
-            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
-          </div>
-        </div>
-        <div className="p-4 flex flex-col flex-1">
-          <h3 className="font-medium text-gray-800 text-sm line-clamp-2 mb-2 group-hover:text-blue-600 transition-colors">{deal.title}</h3>
-          <div className="flex items-center justify-between mt-auto">
-            <div>
-              {showDiscount && (
-                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
-              )}
-              <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-            </div>
-            {showDiscount && (
-              <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-                <TrendingDown size={14} />
-                ${savings?.toFixed(0)}
-              </div>
-            )}
-          </div>
-        </div>
-      </Link>
-      <div className="px-4 pb-4">
-        <Link
-          to={`/deal/${deal.id}`}
-          onClick={handleClick}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 text-sm font-medium hover:from-orange-600 hover:to-red-600"
-        >
-          <ShoppingBag size={16} />
-          View Deal
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 export default function CategoryPage() {
   const { categorySlug } = useParams();
   const [deals, setDeals] = useState([]);
@@ -164,6 +89,7 @@ export default function CategoryPage() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [activeBrandSlugs, setActiveBrandSlugs] = useState(null);
   
   const category = CATEGORIES[categorySlug];
   const snapshotMode = useSeoSnapshot({
@@ -172,6 +98,12 @@ export default function CategoryPage() {
     clientCount: deals.length
   });
   
+  useEffect(() => {
+    api.getPublicBrands()
+      .then((rows) => setActiveBrandSlugs(new Set((rows || []).map((brand) => brand.slug))))
+      .catch(() => setActiveBrandSlugs(new Set()));
+  }, []);
+
   useEffect(() => {
     if (category) {
       loadDeals();
@@ -302,17 +234,19 @@ export default function CategoryPage() {
       </div>
       
       {/* Related Brands */}
-      {category.relatedBrands && category.relatedBrands.length > 0 && (
+      {category.relatedBrands && category.relatedBrands.some((slug) => !activeBrandSlugs || activeBrandSlugs.has(slug)) && (
         <div className="max-w-7xl mx-auto px-4 py-6">
           <h2 className="text-sm font-medium text-gray-600 mb-3">Shop by Brand</h2>
           <div className="flex flex-wrap gap-2">
-            {category.relatedBrands.map(brandSlug => (
+            {category.relatedBrands
+              .filter((brandSlug) => !activeBrandSlugs || activeBrandSlugs.has(brandSlug))
+              .map(brandSlug => (
               <Link 
                 key={brandSlug}
                 to={`/brand/${brandSlug}`}
-                className="px-4 py-2 bg-white border border-gray-200 rounded-full text-sm text-gray-700 hover:border-blue-500 hover:text-blue-600 transition-colors"
+                className="inline-flex min-h-11 items-center px-4 py-2 bg-white border border-gray-200 rounded-full text-sm text-gray-700 hover:border-blue-500 hover:text-blue-600 transition-colors"
               >
-                {brandSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+                {brandBySlug(brandSlug)?.name || brandSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
               </Link>
             ))}
           </div>
@@ -346,7 +280,7 @@ export default function CategoryPage() {
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-              {deals.map(deal => <DealCard key={deal.id} deal={deal} />)}
+              {deals.map((deal, index) => <DealCard key={deal.id} deal={deal} priority={index < 4} listName="Category Page" />)}
             </div>
             
             {/* Pagination */}
@@ -355,7 +289,7 @@ export default function CategoryPage() {
                 <button 
                   onClick={() => setPage(p => Math.max(1, p - 1))} 
                   disabled={page === 1}
-                  className="px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
+                  className="min-h-11 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
                 >
                   Previous
                 </button>
@@ -365,7 +299,7 @@ export default function CategoryPage() {
                 <button 
                   onClick={() => setPage(p => Math.min(pagination.pages, p + 1))} 
                   disabled={page === pagination.pages}
-                  className="px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
+                  className="min-h-11 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
                 >
                   Next
                 </button>

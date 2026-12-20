@@ -1,70 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, ShoppingBag, TrendingDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import api from '../services/api';
-import SiteLogo from '../components/SiteLogo';
-import SourceBadge from '../components/SourceBadge';
-import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import TelegramChannelCta from '../components/TelegramChannelCta';
+import DealCard from '../components/DealCard';
 import { COLLECTION_PAGES, collectionBySlug } from '../data/collections';
-import { hasDisplayedDiscount } from '../utils/dealDisplay';
-import { trackOutboundDealClick } from '../utils/analytics';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
-
-function DealCard({ deal }) {
-  const showDiscount = hasDisplayedDiscount(deal);
-  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
-
-  return (
-    <div className="group flex flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition-all duration-300 hover:shadow-xl">
-      <Link to={`/deal/${deal.id}`} onClick={() => trackOutboundDealClick(deal)} className="flex flex-1 flex-col">
-        <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
-            alt={deal.title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-          {showDiscount && (
-            <div className="absolute start-2 top-2 rounded-lg bg-red-500 px-2 py-1 text-sm font-bold text-white shadow-lg">
-              -{deal.discount_percent}%
-            </div>
-          )}
-          <div className="absolute end-2 top-2 max-w-[46%]">
-            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col p-4">
-          <h3 className="mb-2 line-clamp-2 text-sm font-medium text-gray-800">{deal.title}</h3>
-          <div className="mt-auto flex items-center justify-between">
-            <div>
-              {showDiscount && (
-                <span className="text-sm text-gray-400 line-through">${deal.original_price?.toFixed(0)}</span>
-              )}
-              <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-            </div>
-            {showDiscount && (
-              <div className="rounded bg-green-50 px-2 py-1 text-sm font-medium text-green-600">
-                <TrendingDown size={14} className="me-1 inline" />
-                Save ${savings?.toFixed(0)}
-              </div>
-            )}
-          </div>
-        </div>
-      </Link>
-      <div className="px-4 pb-4">
-        <Link
-          to={`/deal/${deal.id}`}
-          onClick={() => trackOutboundDealClick(deal)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 py-2.5 text-sm font-medium text-white hover:from-orange-600 hover:to-red-600"
-        >
-          <ShoppingBag size={16} />
-          View Deal
-        </Link>
-      </div>
-    </div>
-  );
-}
 
 export default function CollectionLandingPage() {
   const location = useLocation();
@@ -150,7 +91,7 @@ export default function CollectionLandingPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-5">
-            {deals.map((deal) => <DealCard key={deal.id} deal={deal} />)}
+            {deals.map((deal, index) => <DealCard key={deal.id} deal={deal} priority={index < 4} listName="Collection" />)}
           </div>
         )}
       </div>
@@ -172,12 +113,6 @@ export default function CollectionLandingPage() {
         </div>
       </section>
 
-      <footer className="bg-gray-900 py-10 text-white">
-        <div className="mx-auto max-w-7xl px-4">
-          <SiteLogo showLink={false} variant="dark" size="md" className="mb-4" />
-          <AffiliateDisclosure className="text-gray-400" />
-        </div>
-      </footer>
     </div>
   );
 }

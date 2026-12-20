@@ -6,6 +6,7 @@ import { getDealShareUrl } from '../utils/dealShareUrl';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import DealImage from '../components/DealImage';
 import { trackOutboundDealClick } from '../utils/analytics';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 
@@ -17,11 +18,10 @@ function DealCard({ deal, onShare }) {
     <div className="bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
       <Link to={`/deal/${deal.id}`} onClick={() => trackOutboundDealClick(deal)} className="block">
         <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
+          <DealImage
+            url={deal.image_url}
             alt={deal.title}
             className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-            loading="lazy"
           />
           {showDiscount && (
             <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
@@ -49,7 +49,7 @@ function DealCard({ deal, onShare }) {
             {showDiscount && (
               <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
                 <TrendingDown size={14} />
-                ${savings?.toFixed(0)}
+                Save ${savings?.toFixed(0)}
               </div>
             )}
           </div>
@@ -256,14 +256,6 @@ export default function TodaysDealsPage() {
       {/* Share Modal */}
       <ShareModal deal={shareModal} onClose={() => setShareModal(null)} />
       
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white py-8 mt-12">
-        <div className="max-w-7xl mx-auto px-4 text-center">
-          <p className="text-gray-400 text-sm">
-            © {new Date().getFullYear()} Dealsluxy. New deals added daily.
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }

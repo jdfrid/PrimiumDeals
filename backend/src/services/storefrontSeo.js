@@ -674,7 +674,7 @@ export function sendStorefront(req, res, { html, prepare }) {
     res.status(404).type('text/plain').send('Not found');
     return;
   }
-  const cacheKey = `page:${pathname}`;
+  const cacheKey = `page:${pathname}:${html.length}:${html.slice(-80)}`;
   const cached = recall(cacheKey);
   if (cached) {
     res.set({ 'Cache-Control': 'no-store, private, max-age=0', Pragma: 'no-cache' });
@@ -763,7 +763,9 @@ export function sendStorefront(req, res, { html, prepare }) {
     intro: meta.intro || meta.description,
     deals: selected,
     showDeals,
-    emptyMessage: 'No current deals.',
+    emptyMessage: kind === 'brand'
+      ? 'No current deals for this brand. Browse active brands or all deals.'
+      : 'No current deals.',
     navCategories: categoriesWithDeals(catalog),
     navBrands: brandsWithDeals(catalog),
     relatedCollections: kind === 'collection'

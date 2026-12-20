@@ -10,10 +10,11 @@ const SIZES = {
   lg: { icon: 'h-10 w-10 md:h-11 md:w-11', text: 'text-xl md:text-2xl' }
 };
 
-function LogoWordmark({ textClass = '' }) {
+function LogoWordmark({ textClass = '', tone = 'light' }) {
+  const dealsClass = tone === 'dark' ? 'text-white' : 'text-slate-800';
   return (
     <span className={`font-bold tracking-tight leading-none ${textClass}`}>
-      <span className="text-slate-800">Deals</span>
+      <span className={dealsClass}>Deals</span>
       <span className="bg-gradient-to-r from-orange-500 via-rose-500 to-fuchsia-500 bg-clip-text text-transparent">
         Luxy
       </span>
@@ -24,7 +25,7 @@ function LogoWordmark({ textClass = '' }) {
 /**
  * @param {'light' | 'dark' | 'full'} variant
  *   light — crisp icon + HTML wordmark (storefront headers)
- *   dark  — full PNG on white chip (dark footer/admin)
+ *   dark  — icon + light wordmark for dark footer/admin surfaces
  *   full  — transparent full PNG fallback
  */
 export default function SiteLogo({
@@ -37,7 +38,7 @@ export default function SiteLogo({
   const sz = SIZES[size] || SIZES.md;
 
   let content;
-  if (variant === 'light') {
+  if (variant === 'light' || variant === 'dark') {
     content = (
       <span className="inline-flex items-center gap-2.5 select-none">
         <img
@@ -49,20 +50,7 @@ export default function SiteLogo({
           height={44}
           decoding="async"
         />
-        <LogoWordmark textClass={sz.text} />
-      </span>
-    );
-  } else if (variant === 'dark') {
-    content = (
-      <span className="inline-flex items-center rounded-xl bg-white px-3 py-1.5 shadow-sm ring-1 ring-white/20">
-        <img
-          src={LOGO_DARK_SURFACE}
-          alt="DealsLuxy"
-          className="h-8 w-auto max-w-[180px] object-contain block"
-          width={180}
-          height={32}
-          decoding="async"
-        />
+        <LogoWordmark textClass={sz.text} tone={variant === 'dark' ? 'dark' : 'light'} />
       </span>
     );
   } else {
@@ -83,7 +71,7 @@ export default function SiteLogo({
   }
 
   return (
-    <Link to={linkTo} className={`inline-flex items-center shrink-0 ${className}`} aria-label="DealsLuxy home">
+    <Link to={linkTo} className={`inline-flex items-center shrink-0 min-h-11 ${className}`} aria-label="DealsLuxy home">
       {content}
     </Link>
   );

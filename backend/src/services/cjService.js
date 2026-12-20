@@ -209,6 +209,14 @@ export function cjRejectionReason({
   return 'brand';
 }
 
+export function cjSourceItemId(product) {
+  if (!product || typeof product !== 'object') return '';
+  const advertiserId = String(product.advertiserId || cjAshfordAdvertiserId()).trim();
+  const productId = String(product.id || '').trim();
+  if (!productId) return '';
+  return `cj:${advertiserId}:${productId}`;
+}
+
 export function mapCjProduct(product, { brands } = {}) {
   if (!product || typeof product !== 'object') return null;
   const title = String(product.title || '').trim();
@@ -240,8 +248,9 @@ export function mapCjProduct(product, { brands } = {}) {
   const advertiserId = String(product.advertiserId || cjAshfordAdvertiserId()).trim();
   const productId = String(product.id || '').trim();
   if (!productId) return null;
-  const sourceItemId = `cj:${advertiserId}:${productId}`;
-  const merchantName = String(product.advertiserName || '').trim() || 'Ashford';
+  const sourceItemId = cjSourceItemId(product);
+  const rawMerchant = String(product.advertiserName || '').trim() || 'Ashford';
+  const merchantName = rawMerchant.toLowerCase() === 'ashford' ? 'Ashford' : rawMerchant;
 
   return {
     ebayItemId: sourceItemId,
@@ -343,10 +352,12 @@ class CjService {
    * downloading the entire catalog on every sync.
    */
   async fetchCuratedProducts({ brands, startOffset = 0, maxPages = MAX_PAGES } = {}) {
-    if (!this.isConfigured()) return { items: [], nextOffset: 0, totalCount: 0, fetched: 0 };
+    if (!this.isConfigured()) return { items: [], unavailableIds: [], nextOffset: 0, totalCount: 0, fetched: 0 };
 
     const items = [];
+    const unavailableIds = [];
     const seen = new Set();
+    const seenUnavailable = new Set();
     const perCategory = new Map();
     let offset = Math.max(0, Number(startOffset) || 0);
     let totalCount = 0;
@@ -358,6 +369,14 @@ class CjService {
       totalCount = batch.totalCount || totalCount;
       fetched += batch.resultList.length;
       for (const product of batch.resultList) {
+        if (!isInStock(product?.availability)) {
+          const sourceItemId = cjSourceItemId(product);
+          if (sourceItemId && !seenUnavailable.has(sourceItemId)) {
+            seenUnavailable.add(sourceItemId);
+            unavailableIds.push(sourceItemId);
+          }
+          continue;
+        }
         const mapped = mapCjProduct(product, { brands });
         if (!mapped) continue;
         if (seen.has(mapped.sourceItemId)) continue;
@@ -379,7 +398,7 @@ class CjService {
       if (page < pages - 1) await new Promise((resolve) => setTimeout(resolve, PAGE_DELAY_MS));
     }
 
-    return { items, nextOffset: offset, totalCount, fetched };
+    return { items, unavailableIds, nextOffset: offset, totalCount, fetched };
   }
 }
 

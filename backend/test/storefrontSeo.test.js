@@ -245,7 +245,7 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   assert.match(home.body, /id="seo-snapshot"/);
   assert.match(home.body, /n\.hidden=true/);
   assert.match(home.body, /href="\/deal\/4"/);
-  assert.match(home.body, /<img src="https:\/\/i\.ebayimg\.com\/images\/g\/coach\/s-l1600\.jpg" alt="Coach Leather Shoulder Bag">/);
+  assert.match(home.body, /<img src="https:\/\/i\.ebayimg\.com\/images\/g\/coach\/s-l1600\.jpg" alt="Coach Leather Shoulder Bag" referrerpolicy="no-referrer">/);
   assert.match(home.body, /Current price USD 160\.00/);
   assert.match(home.body, /Original price USD 200\.00/);
   assert.match(home.body, /eBay/);
@@ -302,7 +302,7 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   assert.equal(deal.statusCode, 200);
   assert.match(deal.body, /<h1>OLEVS Quartz Watch<\/h1>/);
   assert.match(deal.body, /"name":"AliExpress"/);
-  assert.match(deal.body, /<img src="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg" alt="OLEVS Quartz Watch">/);
+  assert.match(deal.body, /<img src="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg" alt="OLEVS Quartz Watch" referrerpolicy="no-referrer">/);
 
   const first = selectSnapshotDeals('home', catalog, { brands: ['Coach', 'OLEVS'] });
   const second = selectSnapshotDeals('home', catalog, { brands: ['Coach', 'OLEVS'] });

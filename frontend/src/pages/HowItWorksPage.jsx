@@ -194,19 +194,7 @@ export default function HowItWorksPage() {
         </section>
       </div>
 
-      {/* Newsletter */}
       <NewsletterFooter />
-
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <p className="text-gray-400 text-sm">
-            © {new Date().getFullYear()} Dealsluxy. All rights reserved. 
-            <br />
-            DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners.
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }

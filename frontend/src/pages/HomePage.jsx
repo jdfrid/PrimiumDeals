@@ -1,121 +1,23 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronDown, ExternalLink, Tag, Search, Heart, ShoppingBag, TrendingDown, Filter, ChevronLeft, ChevronRight, Flame, Star } from 'lucide-react';
-import SiteLogo from '../components/SiteLogo';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Filter, Star } from 'lucide-react';
 import api from '../services/api';
 import NewsletterPopup from '../components/NewsletterPopup';
 import NewsletterFooter from '../components/NewsletterFooter';
-import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
-import SourceBadge from '../components/SourceBadge';
-import { trackOutboundDealClick } from '../utils/analytics';
-import { useSeoSnapshot } from '../utils/seoSnapshot';
 import TelegramChannelCta from '../components/TelegramChannelCta';
-import { COLLECTION_PAGES } from '../data/collections';
-
-function DealCard({ deal }) {
-  const showDiscount = hasDisplayedDiscount(deal);
-  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
-
-  // Track click in Google Analytics (using GA4 e-commerce events)
-  const handleCardNav = () => {
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'select_item', {
-        item_list_name: 'Deals',
-        items: [{
-          item_id: deal.id?.toString(),
-          item_name: deal.title?.substring(0, 100),
-          item_category: deal.category_name || 'Uncategorized',
-          item_brand: deal.source || 'ebay',
-          price: deal.current_price,
-          discount: deal.discount_percent,
-          currency: 'USD'
-        }]
-      });
-
-      console.log('📊 GA Event sent:', deal.title?.substring(0, 30));
-    }
-    trackOutboundDealClick(deal);
-  };
-
-  return (
-    <div className="group bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 flex flex-col">
-      <Link
-        to={`/deal/${deal.id}`}
-        onClick={handleCardNav}
-        className="flex flex-col flex-1 min-h-0"
-      >
-        {/* Image Container */}
-        <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
-            alt={deal.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-          {showDiscount && (
-            <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-              -{deal.discount_percent}%
-            </div>
-          )}
-          <div className="absolute top-2 end-2 max-w-[46%]">
-            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
-          </div>
-          {/* Category Tag */}
-          {deal.category_name && (
-            <div className="absolute bottom-2 left-2 bg-white/95 backdrop-blur-sm px-2 py-1 rounded text-xs font-medium text-gray-600 shadow">
-              {deal.category_icon} {deal.category_name}
-            </div>
-          )}
-        </div>
-
-        {/* Content */}
-        <div className="p-4 flex flex-col flex-1">
-          <h3 className="font-medium text-gray-800 text-sm line-clamp-2 mb-3 leading-relaxed group-hover:text-blue-600 transition-colors">
-            {deal.title}
-          </h3>
-
-          {/* Prices */}
-          <div className="mt-auto">
-            {showDiscount && (
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <div className="text-2xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-              {showDiscount && (
-                <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-                  <TrendingDown size={14} />
-                  <span>Save ${savings?.toFixed(0)}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </Link>
-      <div className="px-4 pb-4">
-        <Link
-          to={`/deal/${deal.id}`}
-          onClick={handleCardNav}
-          className="mt-1 w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 rounded-lg font-medium text-sm hover:from-orange-600 hover:to-red-600 transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
-        >
-          <ShoppingBag size={16} />
-          View Deal
-        </Link>
-        <AffiliateDisclosure className="mt-2" />
-      </div>
-    </div>
-  );
-}
+import DealCard from '../components/DealCard';
+import { useSeoSnapshot } from '../utils/seoSnapshot';
+import { displayCategoryName, formatDealCount, listingSearchParams, splitCategoryChips } from '../utils/catalogUi';
 
 function CategoryButton({ category, active, onClick, count }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
-        active 
-          ? 'bg-blue-600 text-white shadow-md' 
+      className={`inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
+        active
+          ? 'bg-blue-600 text-white shadow-md'
           : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
       }`}
     >
@@ -127,14 +29,18 @@ function CategoryButton({ category, active, onClick, count }) {
 }
 
 export default function HomePage() {
+  const [params, setParams] = useSearchParams();
+  const searchTerm = params.get('q') || '';
+  const selectedCategory = params.get('category') ? Number(params.get('category')) || params.get('category') : null;
+  const sortBy = params.get('sort') || 'random';
+  const page = Math.max(1, Number(params.get('page') || 1) || 1);
+
   const [deals, setDeals] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [sortBy, setSortBy] = useState('random');
-  const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [catalogTotal, setCatalogTotal] = useState(null);
+  const [showMoreCategories, setShowMoreCategories] = useState(false);
   const [randomSeed, setRandomSeed] = useState(() => {
     try {
       return sessionStorage.getItem('dealsluxy_home_seed');
@@ -147,8 +53,22 @@ export default function HomePage() {
     loading,
     failed: Boolean(dealsLoadError),
     clientCount: deals.length,
-    userFiltered: selectedCategory != null
+    userFiltered: selectedCategory != null || Boolean(searchTerm)
   });
+
+  const { primary, more } = useMemo(() => splitCategoryChips(categories), [categories]);
+  const visibleCategories = showMoreCategories ? [...primary, ...more] : primary;
+
+  const updateParams = (patch) => {
+    const next = listingSearchParams({
+      q: patch.q !== undefined ? patch.q : searchTerm,
+      category: patch.category !== undefined ? patch.category : selectedCategory,
+      sort: patch.sort !== undefined ? patch.sort : sortBy,
+      page: patch.page !== undefined ? patch.page : page,
+      deal: params.get('deal')
+    });
+    setParams(next, { replace: false });
+  };
 
   useEffect(() => {
     document.title = 'DealsLuxy | Luxury Deals';
@@ -156,13 +76,16 @@ export default function HomePage() {
 
   useEffect(() => {
     loadCategories();
+  }, []);
+
+  useEffect(() => {
     loadDeals();
-  }, [selectedCategory, sortBy, page]);
+  }, [selectedCategory, sortBy, page, searchTerm]);
 
   const loadCategories = async () => {
     try {
       const data = await api.getPublicCategories();
-      setCategories(data);
+      setCategories(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to load categories:', error);
     }
@@ -172,21 +95,22 @@ export default function HomePage() {
     setLoading(true);
     setDealsLoadError(null);
     try {
-      const params = { page, sort: sortBy };
-      if (selectedCategory) params.category = selectedCategory;
-      // Use seed for consistent random pagination
-      if (sortBy === 'random') {
+      const request = { page, sort: sortBy, limit: 50 };
+      if (selectedCategory) request.category = selectedCategory;
+      if (searchTerm) request.search = searchTerm;
+      if (sortBy === 'random' && !searchTerm && !selectedCategory) {
         let seed = randomSeed;
         try {
           seed = seed || sessionStorage.getItem('dealsluxy_home_seed');
         } catch {
           /* private mode */
         }
-        if (seed) params.seed = seed;
+        if (seed) request.seed = seed;
       }
-      const data = await api.getPublicDeals(params);
-      setDeals(data.deals);
+      const data = await api.getPublicDeals(request);
+      setDeals(data.deals || []);
       setPagination(data.pagination);
+      if (data.catalogTotal != null) setCatalogTotal(data.catalogTotal);
       if (data.seed) {
         try {
           sessionStorage.setItem('dealsluxy_home_seed', String(data.seed));
@@ -195,18 +119,17 @@ export default function HomePage() {
         }
         if (!randomSeed) setRandomSeed(String(data.seed));
       }
-      
-      // GA4: Track view_item_list event
+
       if (typeof window.gtag === 'function' && data.deals?.length > 0) {
         window.gtag('event', 'view_item_list', {
-          item_list_name: selectedCategory ? categories.find(c => c.id === selectedCategory)?.name : 'All Deals',
+          item_list_name: selectedCategory ? categories.find((c) => String(c.id) === String(selectedCategory))?.name : 'All Deals',
           items: data.deals.slice(0, 10).map((deal, index) => ({
             item_id: deal.id?.toString(),
             item_name: deal.title?.substring(0, 100),
             item_category: deal.category_name || 'Uncategorized',
             item_brand: deal.source || 'ebay',
             price: deal.current_price,
-            index: index
+            index
           }))
         });
       }
@@ -217,176 +140,105 @@ export default function HomePage() {
       setLoading(false);
     }
   };
-  
-  // Reset seed when changing sort or category
+
   const handleSortChange = (newSort) => {
-    setSortBy(newSort);
-    setPage(1);
-    // GA4: Track filter usage
+    updateParams({ sort: newSort, page: 1 });
     if (typeof window.gtag === 'function') {
-      window.gtag('event', 'filter_used', {
-        filter_type: 'sort',
-        filter_value: newSort
-      });
-    }
-  };
-  
-  const handleCategoryChange = (catId) => {
-    const catName = catId ? categories.find(c => c.id === catId)?.name : 'All';
-    setSelectedCategory(catId);
-    setPage(1);
-    // GA4: Track category filter
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'filter_used', {
-        filter_type: 'category',
-        filter_value: catName || 'All'
-      });
+      window.gtag('event', 'filter_used', { filter_type: 'sort', filter_value: newSort });
     }
   };
 
-  const filteredDeals = searchTerm 
-    ? deals.filter(d => d.title.toLowerCase().includes(searchTerm.toLowerCase()))
-    : deals;
+  const handleCategoryChange = (catId) => {
+    const catName = catId ? categories.find((c) => String(c.id) === String(catId))?.name : 'All';
+    updateParams({ category: catId, page: 1 });
+    if (typeof window.gtag === 'function') {
+      window.gtag('event', 'filter_used', { filter_type: 'category', filter_value: catName || 'All' });
+    }
+  };
 
   if (snapshotMode === 'reveal') return null;
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Top Bar */}
-      <div className="bg-gray-900 text-white text-xs py-2">
-        <div className="container mx-auto px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Flame size={14} className="text-orange-400" />
-            <span>Hot luxury deals with worldwide shipping</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <a href="/terms" className="hover:text-orange-400 transition-colors">Terms of Service</a>
-            <a href="/privacy" className="hover:text-orange-400 transition-colors">Privacy</a>
-            <a href="/contact" className="hover:text-orange-400 transition-colors">Contact</a>
-          </div>
-        </div>
-      </div>
+  const countLabel = formatDealCount({
+    page: pagination?.page || page,
+    limit: pagination?.limit || 50,
+    total: pagination?.total || 0,
+    shown: deals.length
+  });
 
+  return (
+    <div className="bg-gray-50">
       {dealsLoadError && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-950 text-sm px-4 py-2 text-center">
           <strong className="font-semibold">Unable to load deals.</strong>{' '}
           {dealsLoadError}
-          {' '}If the storefront is on a different host than the API, set <code className="text-xs bg-amber-100 px-1 rounded">VITE_API_URL</code>{' '}
-          at build time to your backend URL (origin only, no <code className="text-xs bg-amber-100 px-1 rounded">/api</code> suffix).
         </div>
       )}
 
-      {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between py-4">
-            <SiteLogo variant="light" size="lg" />
+      <div className="bg-white border-b border-gray-100">
+        <div className="container mx-auto px-4 relative py-2">
+          <button
+            type="button"
+            onClick={() => document.getElementById('categories-scroll')?.scrollBy({ left: -200, behavior: 'smooth' })}
+            className="absolute left-1 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white shadow-lg hover:bg-gray-50 md:flex"
+            aria-label="Scroll categories left"
+          >
+            <ChevronLeft size={18} />
+          </button>
 
-            {/* Search Bar */}
-            <div className="flex-1 max-w-xl mx-8 hidden md:block">
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="Search deals..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-3 pl-12 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
-                />
-                <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-              </div>
-            </div>
-
-            {/* Stats */}
-            <div className="flex items-center gap-6 text-center">
-              <div>
-                <div className="text-2xl font-bold text-orange-500">{pagination?.total || '100'}+</div>
-                <div className="text-xs text-gray-500">Active Deals</div>
-              </div>
-              <div className="w-px h-10 bg-gray-200 hidden md:block" />
-              <div className="hidden md:block">
-                <div className="text-2xl font-bold text-green-500">Verified</div>
-                <div className="text-xs text-gray-500">Markdowns</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile Search */}
-          <div className="md:hidden pb-3">
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Search deals..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-4 py-3 pl-12 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+          <div
+            id="categories-scroll"
+            className="flex items-center gap-2 overflow-x-auto scrollbar-hide px-0 md:px-12"
+            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+          >
+            <CategoryButton
+              category={{ name: 'All', icon: '🏷️' }}
+              active={!selectedCategory}
+              onClick={() => handleCategoryChange(null)}
+              count={catalogTotal || pagination?.total || 0}
+            />
+            {visibleCategories.map((cat) => (
+              <CategoryButton
+                key={cat.id}
+                category={{ ...cat, name: displayCategoryName(cat.name) }}
+                active={String(selectedCategory) === String(cat.id)}
+                onClick={() => handleCategoryChange(cat.id)}
+                count={cat.deal_count}
               />
-              <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-            </div>
+            ))}
+            {more.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowMoreCategories((open) => !open)}
+                className="inline-flex min-h-11 items-center rounded-full bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 whitespace-nowrap"
+              >
+                {showMoreCategories ? 'Less' : `More (${more.length})`}
+              </button>
+            )}
           </div>
 
-          {/* Categories Bar with Scroll Buttons */}
-          <div className="relative py-3">
-            {/* Left Scroll Button */}
-            <button 
-              onClick={() => {
-                const container = document.getElementById('categories-scroll');
-                container?.scrollBy({ left: -200, behavior: 'smooth' });
-              }}
-              className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 bg-white shadow-lg rounded-full flex items-center justify-center hover:bg-gray-50 border border-gray-200 hidden md:flex"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            
-            {/* Categories Container */}
-            <div 
-              id="categories-scroll"
-              className="flex items-center gap-2 overflow-x-auto scrollbar-hide px-0 md:px-10"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              <CategoryButton 
-                category={{ name: 'All', icon: '🏷️' }} 
-                active={!selectedCategory} 
-                onClick={() => handleCategoryChange(null)}
-                count={pagination?.total || 0}
-              />
-              {categories.map(cat => (
-                <CategoryButton 
-                  key={cat.id} 
-                  category={cat} 
-                  active={selectedCategory === cat.id} 
-                  onClick={() => handleCategoryChange(cat.id)}
-                  count={cat.deal_count}
-                />
-              ))}
-            </div>
-            
-            {/* Right Scroll Button */}
-            <button 
-              onClick={() => {
-                const container = document.getElementById('categories-scroll');
-                container?.scrollBy({ left: 200, behavior: 'smooth' });
-              }}
-              className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 bg-white shadow-lg rounded-full flex items-center justify-center hover:bg-gray-50 border border-gray-200 hidden md:flex"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => document.getElementById('categories-scroll')?.scrollBy({ left: 200, behavior: 'smooth' })}
+            className="absolute right-1 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white shadow-lg hover:bg-gray-50 md:flex"
+            aria-label="Scroll categories right"
+          >
+            <ChevronRight size={18} />
+          </button>
         </div>
-      </header>
+      </div>
 
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-orange-500 via-red-500 to-pink-500 text-white py-8">
+      <div className="bg-gradient-to-r from-orange-500 via-red-500 to-pink-500 text-white py-2 md:py-8">
         <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2 md:gap-4">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <Star className="text-yellow-300 fill-yellow-300" size={20} />
-                <span className="text-white/90 text-sm font-medium">Exclusive Luxury Deals</span>
+              <div className="mb-1 hidden items-center gap-2 md:flex">
+                <Star className="text-yellow-300 fill-yellow-300" size={18} />
+                <span className="text-white/90 text-xs md:text-sm font-medium">Exclusive Luxury Deals</span>
               </div>
-              <h1 className="text-2xl md:text-3xl font-bold mb-2">Premium Brands, Real Prices</h1>
-              <p className="text-white/90">Watches, handbags, and jewelry from recognized luxury brands.</p>
+              <h1 className="text-lg md:text-3xl font-bold mb-0 md:mb-1">Premium Brands, Real Prices</h1>
+              <p className="hidden text-sm text-white/90 md:block md:text-base">Watches, handbags, and jewelry from recognized luxury brands.</p>
             </div>
-            <div className="text-center md:text-right">
+            <div className="hidden text-right md:block">
               <div className="text-4xl md:text-5xl font-bold">Real prices</div>
               <div className="text-white/80">A discount only when the seller listed one</div>
             </div>
@@ -394,37 +246,38 @@ export default function HomePage() {
         </div>
       </div>
 
-      <TelegramChannelCta />
+      <div className="hidden md:block">
+        <TelegramChannelCta />
+      </div>
 
-      {/* Main Content */}
-      <main className="container mx-auto px-4 py-6">
-        {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 bg-white p-4 rounded-xl shadow-sm">
+      <main className="container mx-auto px-4 py-3 md:py-6">
+        <div className="mb-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 md:px-4 md:py-3">
+          <AffiliateDisclosure className="text-amber-950" />
+        </div>
+
+        <div className="mb-3 flex flex-row items-center justify-between gap-3 rounded-xl bg-white p-3 shadow-sm md:p-4">
           <div className="flex items-center gap-2 text-sm text-gray-600">
             <Filter size={18} />
-            <span>Found <strong className="text-gray-900">{filteredDeals.length}</strong> deals</span>
+            <span><strong className="text-gray-900">{countLabel}</strong></span>
           </div>
-          
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">Sort by:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => handleSortChange(e.target.value)}
-                className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-100 bg-white"
-              >
-                <option value="random">Random</option>
-                <option value="featured">Featured</option>
-                <option value="newest">Newest</option>
-                <option value="discount">Highest Discount</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-              </select>
-            </div>
+
+          <div className="flex items-center gap-2">
+            <span className="hidden text-sm text-gray-600 sm:inline">Sort by:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => handleSortChange(e.target.value)}
+              className="min-h-11 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-100 bg-white"
+            >
+              <option value="random">Random</option>
+              <option value="featured">Featured</option>
+              <option value="newest">Newest</option>
+              <option value="discount">Highest Discount</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </select>
           </div>
         </div>
 
-        {/* Deals Grid */}
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {[...Array(10)].map((_, i) => (
@@ -437,7 +290,7 @@ export default function HomePage() {
               </div>
             ))}
           </div>
-        ) : filteredDeals.length === 0 ? (
+        ) : deals.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-xl">
             <div className="text-6xl mb-4">🔍</div>
             <h3 className="text-xl font-semibold mb-2 text-gray-800">No deals found</h3>
@@ -446,39 +299,38 @@ export default function HomePage() {
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-              {filteredDeals.map((deal) => <DealCard key={deal.id} deal={deal} />)}
+              {deals.map((deal, index) => (
+                <DealCard key={deal.id} deal={deal} priority={index < 4} />
+              ))}
             </div>
-            
-            {/* Pagination */}
+
             {pagination && pagination.pages > 1 && (
-              <div className="flex justify-center items-center gap-2 mt-8">
-                <button 
-                  onClick={() => setPage(p => Math.max(1, p - 1))} 
+              <div className="mt-8 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateParams({ page: Math.max(1, page - 1) })}
                   disabled={page === 1}
-                  className="w-10 h-10 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label="Previous page"
                 >
                   <ChevronLeft size={20} />
                 </button>
-                
+
                 {[...Array(Math.min(7, pagination.pages))].map((_, i) => {
                   let pageNum;
-                  if (pagination.pages <= 7) {
-                    pageNum = i + 1;
-                  } else if (page <= 4) {
-                    pageNum = i + 1;
-                  } else if (page >= pagination.pages - 3) {
-                    pageNum = pagination.pages - 6 + i;
-                  } else {
-                    pageNum = page - 3 + i;
-                  }
-                  
+                  if (pagination.pages <= 7) pageNum = i + 1;
+                  else if (page <= 4) pageNum = i + 1;
+                  else if (page >= pagination.pages - 3) pageNum = pagination.pages - 6 + i;
+                  else pageNum = page - 3 + i;
+
                   return (
                     <button
-                      key={i}
-                      onClick={() => setPage(pageNum)}
-                      className={`w-10 h-10 rounded-lg font-medium transition-all ${
-                        page === pageNum 
-                          ? 'bg-blue-600 text-white shadow-md' 
+                      type="button"
+                      key={pageNum}
+                      onClick={() => updateParams({ page: pageNum })}
+                      className={`h-11 min-w-11 rounded-lg px-3 font-medium transition-all ${
+                        page === pageNum
+                          ? 'bg-blue-600 text-white shadow-md'
                           : 'border border-gray-200 text-gray-700 hover:bg-gray-50'
                       }`}
                     >
@@ -486,11 +338,13 @@ export default function HomePage() {
                     </button>
                   );
                 })}
-                
-                <button 
-                  onClick={() => setPage(p => Math.min(pagination.pages, p + 1))} 
+
+                <button
+                  type="button"
+                  onClick={() => updateParams({ page: Math.min(pagination.pages, page + 1) })}
                   disabled={page === pagination.pages}
-                  className="w-10 h-10 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label="Next page"
                 >
                   <ChevronRight size={20} />
                 </button>
@@ -500,66 +354,11 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Newsletter Section */}
+      <div className="md:hidden">
+        <TelegramChannelCta />
+      </div>
       <NewsletterFooter />
-      
-      {/* Newsletter Popup */}
       <NewsletterPopup />
-
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white">
-        <div className="container mx-auto px-4 py-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            {/* About */}
-            <div>
-              <SiteLogo showLink={false} variant="dark" size="md" className="mb-4" />
-              <p className="text-gray-400 text-sm leading-relaxed">
-                We bring you the best deals on luxury brands from trusted retailers. 
-                All products are verified and ship worldwide.
-              </p>
-            </div>
-            
-            {/* Quick Links */}
-            <div>
-              <h3 className="font-bold mb-4">Links</h3>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                <li><a href="/terms" className="hover:text-white transition-colors">Terms of Service</a></li>
-                <li><a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a></li>
-                <li><a href="/contact" className="hover:text-white transition-colors">Contact Us</a></li>
-              </ul>
-            </div>
-            
-            {/* Collections */}
-            <div>
-              <h3 className="font-bold mb-4">Collections</h3>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                {COLLECTION_PAGES.map((page) => (
-                  <li key={page.slug}>
-                    <a href={page.path} className="hover:text-white transition-colors">{page.heading}</a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Popular Brands */}
-            <div>
-              <h3 className="font-bold mb-4">Popular Brands</h3>
-              <div className="flex flex-wrap gap-2">
-                <a href="/brand/rolex" className="px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors">Rolex</a>
-                <a href="/brand/louis-vuitton" className="px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors">Louis Vuitton</a>
-                <a href="/brand/gucci" className="px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors">Gucci</a>
-                <a href="/brand/cartier" className="px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors">Cartier</a>
-                <a href="/brand/omega" className="px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors">Omega</a>
-              </div>
-            </div>
-          </div>
-          
-          <div className="border-t border-gray-800 mt-8 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
-            <p className="text-gray-500 text-sm">© {new Date().getFullYear()} DealsLuxy. All rights reserved.</p>
-            <p className="text-gray-500 text-sm">DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you.</p>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

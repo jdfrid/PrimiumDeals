@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Tag, Clock, Shield, Truck, Star, TrendingDown, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
-import SiteLogo from '../components/SiteLogo';
 import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import SourceBadge from '../components/SourceBadge';
+import DealImage from '../components/DealImage';
 import { trackOutboundDealClick } from '../utils/analytics';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 
@@ -94,11 +94,10 @@ function DealCard({ deal }) {
         className="block flex flex-col flex-1 min-h-0"
       >
         <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
+          <DealImage
+            url={deal.image_url}
             alt={deal.title}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
           />
           {showDiscount && (
             <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
@@ -146,6 +145,7 @@ export default function LandingPage() {
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [activeBrandSlugs, setActiveBrandSlugs] = useState(null);
   
   const config = LANDING_PAGES[slug] || LANDING_PAGES['designer-sale'];
   const snapshotMode = useSeoSnapshot({
@@ -154,6 +154,12 @@ export default function LandingPage() {
     clientCount: deals.length
   });
   
+  useEffect(() => {
+    api.getPublicBrands()
+      .then((rows) => setActiveBrandSlugs(new Set((rows || []).map((brand) => brand.slug))))
+      .catch(() => setActiveBrandSlugs(new Set()));
+  }, []);
+
   useEffect(() => {
     loadDeals();
     
@@ -269,7 +275,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 py-8">
           <h2 className="text-xl font-bold text-gray-800 mb-4">Shop by Brand</h2>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {POPULAR_BRANDS.map(brand => (
+            {POPULAR_BRANDS.filter((brand) => !activeBrandSlugs || activeBrandSlugs.has(brand.slug)).map(brand => (
               <Link 
                 key={brand.slug}
                 to={`/brand/${brand.slug}`}
@@ -334,38 +340,6 @@ export default function LandingPage() {
         </div>
       </div>
       
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white py-12">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div>
-              <SiteLogo showLink={false} variant="dark" size="md" className="mb-4" />
-              <p className="text-gray-400 text-sm">
-                Your destination for luxury deals. We find the best discounts on designer brands daily.
-              </p>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-4">Quick Links</h4>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                <li><Link to="/" className="hover:text-white">All Deals</Link></li>
-                <li><Link to="/todays-deals" className="hover:text-white">Today's Deals</Link></li>
-                <li><Link to="/designer-bags-sale" className="hover:text-white">Designer Bags</Link></li>
-                <li><Link to="/luxury-watches-sale" className="hover:text-white">Luxury Watches</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-4">About</h4>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                <li><Link to="/about" className="hover:text-white">About Us</Link></li>
-              </ul>
-            </div>
-          </div>
-          <div className="border-t border-gray-800 mt-8 pt-8 text-center text-gray-500 text-sm">
-            © {new Date().getFullYear()} Dealsluxy. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
       {/* Schema.org FAQ */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
         "@context": "https://schema.org",

@@ -98,8 +98,10 @@ router.get('/auth/2fa-status', authController.getTwoFactorStatus);
 
 router.use('/public', publicApiRobotsGuard);
 router.get('/public/deals', dealsController.getPublicDeals);
+router.get('/public/deals/:id/related', dealsController.getPublicRelatedDeals);
 router.get('/public/deals/:id', dealsController.getPublicDealById);
 router.get('/public/categories', categoriesController.getPublicCategories);
+router.get('/public/brands', dealsController.getPublicBrands);
 
 // Clear all deals to refresh with correct URLs
 router.get('/debug/clear-deals', authenticateToken, requireRole('admin'), (req, res) => {
