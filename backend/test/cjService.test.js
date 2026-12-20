@@ -9,7 +9,8 @@ import cjService, {
   resolveCjPrice,
   cjRejectionReason
 } from '../src/services/cjService.js';
-import { syncCjCatalog } from '../src/services/cjSync.js';
+import { deactivateUnavailableCjDeals, shouldSkipAutomaticCjSync, syncCjCatalog } from '../src/services/cjSync.js';
+import { cjCatalogRejectionReason } from '../src/services/dealCuration.js';
 import { sellerNameForSource } from '../src/services/storefrontContent.js';
 import { resolveDealOutboundUrl } from '../src/utils/dealOutboundUrl.js';
 import { dealJsonLd } from '../src/services/storefrontSeo.js';
@@ -83,9 +84,10 @@ test('null salePrice stores the Ashford price with no fabricated discount', () =
   assert.equal(priced.discountPercent, 0);
   assert.equal(priced.hasRealDiscount, false);
 
-  const mapped = mapCjProduct(ashfordProduct(), { brands: allow });
+  const mapped = mapCjProduct(ashfordProduct({ advertiserName: 'ashford' }), { brands: allow });
   assert.equal(mapped.source, 'cj');
   assert.equal(mapped.sellerName, 'Ashford');
+  assert.equal(mapped.brand, 'Invicta');
   assert.equal(mapped.originalPrice, null);
   assert.equal(mapped.discountPercent, 0);
   assert.equal(mapped.currentPrice, 89.99);
@@ -148,6 +150,77 @@ test('reuses anti-counterfeit filters and accepts Ashford authorized brands', ()
   assert.equal(mapCjProduct(ashfordProduct({ imageLink: '' }), { brands: allow }), null);
 });
 
+test('CJ curation keeps a feed-brand match and scheduled sync honors the admin toggle', () => {
+  assert.equal(cjCatalogRejectionReason({
+    title: 'Pro Diver Men Watch',
+    brand: 'Invicta',
+    condition: 'New',
+    brands: allow,
+    currentPrice: 89
+  }), null);
+  assert.deepEqual(shouldSkipAutomaticCjSync({ configured: true, providerEnabled: false }), {
+    skip: true,
+    reason: 'CJ provider disabled'
+  });
+  assert.deepEqual(shouldSkipAutomaticCjSync({ configured: true, providerEnabled: true }), {
+    skip: false,
+    reason: null
+  });
+});
+
+test('out-of-stock CJ products deactivate matching public deals immediately', () => {
+  const rows = [
+    { id: 11, ebay_item_id: 'cj:2173013:ash-100', source_item_id: 'cj:2173013:ash-100', is_active: 1 },
+    { id: 12, ebay_item_id: 'cj:2173013:other', source_item_id: 'cj:2173013:other', is_active: 1 }
+  ];
+  const prepareFn = (sql) => ({
+    get: (a, b) => rows.find((row) => row.ebay_item_id === a || row.source_item_id === b) || null,
+    run: (id) => {
+      const row = rows.find((item) => item.id === id);
+      if (row) row.is_active = 0;
+      return { changes: row ? 1 : 0 };
+    }
+  });
+  const removed = deactivateUnavailableCjDeals(['cj:2173013:ash-100'], prepareFn);
+  assert.equal(removed, 1);
+  assert.equal(rows[0].is_active, 0);
+  assert.equal(rows[1].is_active, 1);
+});
+
+test('CJ fetch records unavailable product ids from the current slice', async () => {
+  const previous = process.env.CJ_API_TOKEN;
+  process.env.CJ_API_TOKEN = 'test-cj-token-not-real';
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async text() {
+      return JSON.stringify({
+        data: {
+          shoppingProducts: {
+            totalCount: 2,
+            count: 2,
+            limit: 100,
+            resultList: [
+              ashfordProduct(),
+              ashfordProduct({ id: 'ash-oos', availability: 'out of stock' })
+            ]
+          }
+        }
+      });
+    }
+  });
+  try {
+    const fetched = await cjService.fetchCuratedProducts({ brands: allow, startOffset: 0, maxPages: 1 });
+    assert.equal(fetched.items.length, 1);
+    assert.deepEqual(fetched.unavailableIds, ['cj:2173013:ash-oos']);
+  } finally {
+    global.fetch = originalFetch;
+    if (previous != null) process.env.CJ_API_TOKEN = previous;
+    else delete process.env.CJ_API_TOKEN;
+  }
+});
+
 test('CJ sync no-ops when CJ_API_TOKEN is missing', async () => {
   const previous = process.env.CJ_API_TOKEN;
   delete process.env.CJ_API_TOKEN;
@@ -194,6 +267,7 @@ test('CJ fetch sends the verified GraphQL query and bearer header', async () => 
 test('source labels, outbound URLs, schema, and RSS do not treat CJ as eBay', () => {
   assert.equal(sellerNameForSource('cj'), 'Ashford');
   assert.equal(sellerNameForSource('cj', 'Ashford'), 'Ashford');
+  assert.equal(sellerNameForSource('cj', 'ashford'), 'Ashford');
   assert.equal(sellerNameForSource('aliexpress'), 'AliExpress');
   assert.equal(sellerNameForSource('unknown-shop'), 'Unknown Shop');
   assert.equal(sellerNameForSource(''), 'eBay');

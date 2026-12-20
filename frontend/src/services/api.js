@@ -132,8 +132,16 @@ class ApiService {
     return this.request(`/public/deals/${encodeURIComponent(id)}`);
   }
 
+  async getPublicRelatedDeals(id) {
+    return this.request(`/public/deals/${encodeURIComponent(id)}/related`);
+  }
+
   async getPublicCategories() {
     return this.request('/public/categories');
+  }
+
+  async getPublicBrands() {
+    return this.request('/public/brands');
   }
 
   async getUsers() {

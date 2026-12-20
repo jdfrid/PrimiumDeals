@@ -178,7 +178,7 @@ function curateExistingCatalog() {
     const brandRow = prepare('SELECT value FROM settings WHERE key = ?').get('luxury_brands');
     const brands = brandsForSetting(brandRow);
     const rows = prepare(
-      'SELECT id, title, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
+      'SELECT id, title, brand, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
     ).all();
     const curated = applyCatalogCuration(getDb(), rows, brands);
     if (curated.deactivated || curated.duplicates || curated.images) saveDatabase();

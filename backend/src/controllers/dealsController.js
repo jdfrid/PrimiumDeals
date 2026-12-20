@@ -1,5 +1,6 @@
 import { prepare } from '../config/database.js';
-import { brandsForSetting, titleMatchesBrand } from '../services/dealCuration.js';
+import { brandsForSetting, dealMatchesBrand } from '../services/dealCuration.js';
+import { brandDirectory, brandsWithDeals } from '../services/storefrontContent.js';
 import { diversifyDealPages } from '../services/catalogDiversity.js';
 import { collectionBySlug, selectCollectionDeals } from '../services/storefrontContent.js';
 
@@ -100,7 +101,7 @@ export const getPublicDeals = (req, res) => {
   const brandName = String(brand || '').trim();
   const offset = (page - 1) * limit;
   // List every active deal. A strikethrough is rendered only when discount_percent is a real marketplace markdown.
-  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, d.seller_name, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
+  let sql = `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent, d.currency, d.condition, d.ebay_url, d.source, d.seller_name, d.brand, d.category_id, c.name as category_name, c.icon as category_icon FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1`;
   let countSql = 'SELECT COUNT(*) as count FROM deals d LEFT JOIN categories c ON d.category_id = c.id WHERE d.is_active = 1';
   const params = [];
 
@@ -143,6 +144,7 @@ export const getPublicDeals = (req, res) => {
   }
 
   const { count } = prepare(countSql).get(...params);
+  const catalogTotal = Number(prepare('SELECT COUNT(*) as count FROM deals WHERE is_active = 1').get()?.count || 0);
   const homepageMix = sort === 'random' && !category && !search && !(source && source !== 'all') && !brandName && !collectionPage;
 
   // Seed is interpolated into ORDER BY, so it must be an integer.
@@ -186,13 +188,14 @@ export const getPublicDeals = (req, res) => {
         limit: pageSize,
         total,
         pages: Math.max(1, Math.ceil(total / pageSize) || 1)
-      }
+      },
+      catalogTotal
     });
   }
 
   if (brandName) {
     const ordered = prepare(sql).all(...params);
-    const matched = ordered.filter((deal) => titleMatchesBrand(deal.title, [brandName]));
+    const matched = ordered.filter((deal) => dealMatchesBrand(deal, brandName));
     const total = matched.length;
     const start = Math.max(0, (pageNumber - 1) * pageSize);
     return res.json({
@@ -203,6 +206,7 @@ export const getPublicDeals = (req, res) => {
         total,
         pages: Math.max(1, Math.ceil(total / pageSize) || 1)
       },
+      catalogTotal,
       seed: responseSeed
     });
   }
@@ -223,6 +227,7 @@ export const getPublicDeals = (req, res) => {
         total,
         pages: Math.max(1, pages.length)
       },
+      catalogTotal,
       seed: responseSeed
     });
   }
@@ -234,6 +239,7 @@ export const getPublicDeals = (req, res) => {
   res.json({ 
     deals, 
     pagination: { page: pageNumber, limit: pageSize, total: count, pages: Math.ceil(count / pageSize) },
+    catalogTotal,
     seed: responseSeed
   });
 };
@@ -243,11 +249,66 @@ export const getPublicDealById = (req, res) => {
   const id = req.params.id;
   const deal = prepare(`
     SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-           d.currency, d.condition, d.ebay_url, d.source, d.seller_name, c.name AS category_name, c.icon AS category_icon
+           d.currency, d.condition, d.ebay_url, d.source, d.seller_name, d.brand, d.category_id,
+           c.name AS category_name, c.icon AS category_icon
     FROM deals d
     LEFT JOIN categories c ON d.category_id = c.id
     WHERE d.id = ? AND d.is_active = 1
   `).get(id);
   if (!deal) return res.status(404).json({ error: 'Deal not found' });
   res.json(deal);
+};
+
+export const getPublicRelatedDeals = (req, res) => {
+  const id = req.params.id;
+  const deal = prepare(`
+    SELECT d.id, d.title, d.brand, d.category_id, c.name AS category_name
+    FROM deals d
+    LEFT JOIN categories c ON d.category_id = c.id
+    WHERE d.id = ? AND d.is_active = 1
+  `).get(id);
+  if (!deal) return res.status(404).json({ error: 'Deal not found' });
+
+  const rows = prepare(`
+    SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
+           d.currency, d.condition, d.ebay_url, d.source, d.seller_name, d.brand, d.category_id,
+           c.name AS category_name, c.icon AS category_icon
+    FROM deals d
+    LEFT JOIN categories c ON d.category_id = c.id
+    WHERE d.is_active = 1 AND d.id != ?
+    ORDER BY d.created_at DESC, d.id DESC
+  `).all(id);
+
+  const brandName = String(deal.brand || '').trim();
+  const related = [];
+  for (const row of rows) {
+    const sameCategory = deal.category_id && row.category_id === deal.category_id;
+    const sameBrand = brandName
+      ? dealMatchesBrand(row, brandName)
+      : dealMatchesBrand(row, inferBrandFromDeal(deal));
+    if (!sameCategory && !sameBrand) continue;
+    related.push(row);
+    if (related.length >= 8) break;
+  }
+  res.json({ deals: related });
+};
+
+function inferBrandFromDeal(deal) {
+  const directory = brandDirectory();
+  const hit = directory.find((brand) => dealMatchesBrand(deal, brand.name));
+  return hit?.name || '';
+}
+
+export const getPublicBrands = (_req, res) => {
+  const deals = prepare(`
+    SELECT d.id, d.title, d.brand, d.is_active
+    FROM deals d
+    WHERE d.is_active = 1
+  `).all();
+  const brands = brandsWithDeals(deals).map((brand) => ({
+    slug: brand.slug,
+    name: brand.name,
+    deal_count: deals.filter((deal) => dealMatchesBrand(deal, brand.name)).length
+  })).sort((a, b) => b.deal_count - a.deal_count || a.name.localeCompare(b.name));
+  res.json(brands);
 };

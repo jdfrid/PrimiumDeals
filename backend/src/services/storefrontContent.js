@@ -1,10 +1,10 @@
-import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, titleMatchesBrand } from './dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, dealMatchesBrand } from './dealCuration.js';
 import { brandFromTitle, diversifyDealPages } from './catalogDiversity.js';
 
 /** Same public predicate as GET /api/public/deals: active rows only. */
 export const PUBLIC_DEAL_SQL = `
   SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-         d.currency, d.condition, d.source, d.seller_name, d.created_at, d.updated_at, d.is_active,
+         d.currency, d.condition, d.source, d.seller_name, d.brand, d.created_at, d.updated_at, d.is_active,
          c.name AS category_name
   FROM deals d
   LEFT JOIN categories c ON d.category_id = c.id
@@ -134,8 +134,16 @@ export function toSlug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-export function sellerNameForSource(source, merchantName) {
+export function normalizeMerchantName(merchantName, source) {
   const merchant = String(merchantName || '').trim();
+  if (merchant.toLowerCase() === 'ashford') return 'Ashford';
+  const key = String(source || '').trim().toLowerCase();
+  if ((key === 'cj' || key === 'ashford') && !merchant) return 'Ashford';
+  return merchant;
+}
+
+export function sellerNameForSource(source, merchantName) {
+  const merchant = normalizeMerchantName(merchantName, source);
   const key = String(source || '').trim().toLowerCase();
   if ((key === 'cj' || key === 'ashford') && merchant) return merchant;
   if (key === 'cj' || key === 'ashford') return 'Ashford';
@@ -281,7 +289,7 @@ export function selectSnapshotDeals(kind, deals, { brand, category, brands, limi
     return byFeatured(list.filter((deal) => dealInCategory(deal, category))).slice(0, size);
   }
   if (kind === 'brand' && brand) {
-    return byFeatured(list.filter((deal) => titleMatchesBrand(deal.title, [brand.name]))).slice(0, size);
+    return byFeatured(list.filter((deal) => dealMatchesBrand(deal, brand.name))).slice(0, size);
   }
   if (kind === 'landing') {
     const filtered = category ? list.filter((deal) => dealInCategory(deal, category)) : list;
@@ -295,12 +303,12 @@ export function selectSnapshotDeals(kind, deals, { brand, category, brands, limi
 
 export function dealsForBrand(deals, brand) {
   if (!brand) return [];
-  return activeDeals(deals).filter((deal) => titleMatchesBrand(deal.title, [brand.name]));
+  return activeDeals(deals).filter((deal) => dealMatchesBrand(deal, brand.name));
 }
 
 export function brandsWithDeals(deals, directory = brandDirectory()) {
   const list = activeDeals(deals);
-  return directory.filter((brand) => list.some((deal) => titleMatchesBrand(deal.title, [brand.name])));
+  return directory.filter((brand) => list.some((deal) => dealMatchesBrand(deal, brand.name)));
 }
 
 export function categoriesWithDeals(deals) {
@@ -326,7 +334,7 @@ export function loadDealById(prepare, id) {
   try {
     return prepare(
       `SELECT d.id, d.title, d.image_url, d.original_price, d.current_price, d.discount_percent,
-              d.currency, d.condition, d.source, d.seller_name, d.created_at, d.updated_at, d.is_active,
+              d.currency, d.condition, d.source, d.seller_name, d.brand, d.created_at, d.updated_at, d.is_active,
               c.name AS category_name
        FROM deals d
        LEFT JOIN categories c ON d.category_id = c.id
@@ -431,11 +439,11 @@ function renderDealItems(deals, names) {
   return deals.map((deal) => {
     const id = Number(deal.id);
     if (!Number.isInteger(id)) return '';
-    const brand = brandFromTitle(deal.title, names) || '';
+    const brand = String(deal.brand || '').trim() || brandFromTitle(deal.title, names) || '';
     const source = sellerNameForSource(deal.source, deal.seller_name);
     const image = safeImageUrl(deal.image_url);
     const img = image
-      ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(deal.title || 'Deal')}">`
+      ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(deal.title || 'Deal')}" referrerpolicy="no-referrer">`
       : '';
     const current = formatMoney(deal.current_price, deal.currency);
     const original = hasOriginalPrice(deal)
@@ -468,7 +476,7 @@ export function renderStorefrontSnapshot({
   const names = brandNames();
   const nav = renderNav(navCategories, navBrands);
   if (focusDeal) {
-    const brand = brandFromTitle(focusDeal.title, names) || '';
+    const brand = String(focusDeal.brand || '').trim() || brandFromTitle(focusDeal.title, names) || '';
     const brandEntry = brand ? brandBySlug(toSlug(brand)) : null;
     const category = CATEGORY_PAGES.find((entry) => dealInCategory(focusDeal, entry));
     const image = safeImageUrl(focusDeal.image_url);
@@ -479,7 +487,7 @@ export function renderStorefrontSnapshot({
     return `<article>
       <h1>${escapeHtml(heading || focusDeal.title)}</h1>
       <p>${escapeHtml(intro || '')}</p>
-      ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(focusDeal.title || 'Deal')}">` : ''}
+      ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(focusDeal.title || 'Deal')}" referrerpolicy="no-referrer">` : ''}
       ${brand ? `<p>Brand ${escapeHtml(brand)}</p>` : ''}
       <p>Current price ${escapeHtml(current)}</p>
       ${original}

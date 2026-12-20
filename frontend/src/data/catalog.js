@@ -1,4 +1,4 @@
-import { ALIEXPRESS_OFFICIAL_BRANDS, DEFAULT_LUXURY_BRANDS, titleMatchesBrand } from '../../../backend/src/services/dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, titleMatchesBrand } from '../../../backend/src/services/dealCuration.js';
 
 const COPY = {
   rolex: {
@@ -95,7 +95,7 @@ export function toSlug(value) {
 
 function buildDirectory() {
   const seen = new Map();
-  for (const name of [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS]) {
+  for (const name of [...DEFAULT_LUXURY_BRANDS, ...ALIEXPRESS_OFFICIAL_BRANDS, ...CJ_AUTHORIZED_BRANDS]) {
     const label = String(name || '').trim();
     const slug = toSlug(label);
     if (!slug) continue;
@@ -138,7 +138,8 @@ export function inferBrandName(title) {
 }
 
 export function sellerNameForSource(source, merchantName) {
-  const merchant = String(merchantName || '').trim();
+  const raw = String(merchantName || '').trim();
+  const merchant = raw.toLowerCase() === 'ashford' ? 'Ashford' : raw;
   const key = String(source || '').trim().toLowerCase();
   if ((key === 'cj' || key === 'ashford') && merchant) return merchant;
   if (key === 'cj' || key === 'ashford') return 'Ashford';

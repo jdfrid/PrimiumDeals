@@ -399,6 +399,16 @@ export async function initDatabase() {
   } catch {
     /* column exists */
   }
+  try {
+    db.run('ALTER TABLE deals ADD COLUMN brand TEXT');
+  } catch {
+    /* column exists */
+  }
+  try {
+    db.run(`UPDATE deals SET seller_name = 'Ashford' WHERE lower(trim(COALESCE(seller_name, ''))) = 'ashford'`);
+  } catch {
+    /* ignore */
+  }
 
   // Create unique index on source_item_id to prevent duplicates
   try {

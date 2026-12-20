@@ -49,7 +49,7 @@ class Scheduler {
     cron.schedule('0 4 * * *', async () => {
       console.log('CJ scheduled catalog sync...');
       try {
-        await syncCjCatalog();
+        await syncCjCatalog({ automatic: true });
       } catch (err) {
         console.error('CJ scheduled sync error:', err.message);
       }
@@ -558,7 +558,7 @@ class Scheduler {
 
       try {
         const catalogRows = prepare(
-          'SELECT id, title, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
+          'SELECT id, title, brand, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
         ).all();
         const curated = applyCatalogCuration(getDb(), catalogRows, luxuryBrands);
         const reasons = Object.entries(curated.byReason || {}).map(([reason, count]) => `${reason} ${count}`).join(', ');

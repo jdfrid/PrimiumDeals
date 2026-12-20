@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Mail, Send, CheckCircle, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import SiteLogo from '../components/SiteLogo';
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '' });
@@ -36,19 +35,7 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <SiteLogo variant="light" size="md" />
-          <Link to="/" className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors text-sm">
-            <ArrowLeft size={18} />
-            <span>Back to Deals</span>
-          </Link>
-        </div>
-      </header>
-
-      {/* Content */}
+    <div className="bg-gray-50">
       <main className="container mx-auto px-4 py-8 max-w-2xl">
         <div className="bg-white rounded-2xl shadow-sm p-8 md:p-12">
           <div className="flex items-center gap-3 mb-6">

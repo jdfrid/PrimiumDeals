@@ -1,74 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ChevronRight, Tag, Clock, Shield, Star, TrendingDown, ShoppingBag, Search, Filter } from 'lucide-react';
+import { ChevronRight, Tag, Clock, ShoppingBag, Filter } from 'lucide-react';
 import api from '../services/api';
-import { hasDisplayedDiscount } from '../utils/dealDisplay';
-import SourceBadge from '../components/SourceBadge';
 import { allBrands, brandBySlug } from '../data/catalog';
-import { trackOutboundDealClick } from '../utils/analytics';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
-
-function DealCard({ deal, brandName }) {
-  const showDiscount = hasDisplayedDiscount(deal);
-  const savings = showDiscount ? deal.original_price - deal.current_price : 0;
-
-  const handleClick = () => {
-    trackOutboundDealClick({ ...deal, brand: brandName, category: deal.category_name });
-  };
-
-  return (
-    <div className="group bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 flex flex-col">
-      <Link
-        to={`/deal/${deal.id}`}
-        onClick={handleClick}
-        className="block flex flex-col flex-1 min-h-0"
-      >
-        <div className="relative aspect-square overflow-hidden bg-gray-50">
-          <img
-            src={deal.image_url || '/placeholder.jpg'}
-            alt={deal.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-          {showDiscount && (
-            <div className="absolute top-2 start-2 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-bold shadow-lg">
-              -{deal.discount_percent}%
-            </div>
-          )}
-          <div className="absolute top-2 end-2 max-w-[46%]">
-            <SourceBadge source={deal.source} merchantName={deal.seller_name} />
-          </div>
-        </div>
-        <div className="p-4 flex flex-col flex-1">
-          <h3 className="font-medium text-gray-800 text-sm line-clamp-2 mb-2">{deal.title}</h3>
-          <div className="flex items-center justify-between mt-auto">
-            <div>
-              {showDiscount && (
-                <span className="text-gray-400 text-sm line-through">${deal.original_price?.toFixed(0)}</span>
-              )}
-              <div className="text-xl font-bold text-gray-900">${deal.current_price?.toFixed(0)}</div>
-            </div>
-            {showDiscount && (
-              <div className="text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded">
-                Save ${savings?.toFixed(0)}
-              </div>
-            )}
-          </div>
-        </div>
-      </Link>
-      <div className="px-4 pb-4">
-        <Link
-          to={`/deal/${deal.id}`}
-          onClick={handleClick}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-orange-500 to-red-500 text-white py-2.5 text-sm font-medium hover:from-orange-600 hover:to-red-600"
-        >
-          <ShoppingBag size={16} />
-          View Deal
-        </Link>
-      </div>
-    </div>
-  );
-}
+import DealCard from '../components/DealCard';
 
 export default function BrandPage() {
   const { brandSlug } = useParams();
@@ -76,6 +12,9 @@ export default function BrandPage() {
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('featured');
   const [loadFailed, setLoadFailed] = useState(false);
+  const [activeBrands, setActiveBrands] = useState([]);
+  const [relatedDeals, setRelatedDeals] = useState([]);
+  const [totalDeals, setTotalDeals] = useState(0);
   
   const brand = brandBySlug(brandSlug);
   const snapshotMode = useSeoSnapshot({
@@ -84,6 +23,12 @@ export default function BrandPage() {
     clientCount: deals.length
   });
   
+  useEffect(() => {
+    api.getPublicBrands()
+      .then((rows) => setActiveBrands(Array.isArray(rows) ? rows : []))
+      .catch(() => setActiveBrands([]));
+  }, []);
+
   useEffect(() => {
     if (brand) {
       loadDeals();
@@ -113,6 +58,13 @@ export default function BrandPage() {
       };
       const data = await api.getPublicDeals(params);
       setDeals(data.deals || []);
+      setTotalDeals(data.pagination?.total || (data.deals || []).length);
+      if (!(data.deals || []).length) {
+        const fallback = await api.getPublicDeals({ limit: 8, sort: 'featured' });
+        setRelatedDeals(fallback.deals || []);
+      } else {
+        setRelatedDeals([]);
+      }
     } catch (error) {
       console.error('Failed to load deals:', error);
       setLoadFailed(true);
@@ -155,8 +107,14 @@ export default function BrandPage() {
             <span className="text-5xl">{brand.logo}</span>
             <h1 className="text-4xl md:text-5xl font-bold">{brand.name} Sale</h1>
           </div>
-          <p className="text-xl text-white/90 mb-4">Verified prices on authentic {brand.name}</p>
-          <p className="text-white/80 max-w-2xl">{brand.description}</p>
+          <p className="text-xl text-white/90 mb-4">
+            {totalDeals > 0 ? `Current ${brand.name} listings from marketplace sellers` : `No current ${brand.name} deals`}
+          </p>
+          <p className="text-white/80 max-w-2xl">
+            {totalDeals > 0
+              ? brand.description
+              : `${brand.name} is on our allow-list, but there are no active listings right now. Browse brands that currently have deals.`}
+          </p>
           
           <div className="flex items-center gap-4 mt-6 text-sm text-white/70">
             <div className="flex items-center gap-1">
@@ -165,7 +123,7 @@ export default function BrandPage() {
             </div>
             <div className="flex items-center gap-1">
               <Tag size={14} />
-              <span>{deals.length} deals found</span>
+              <span>{totalDeals > 0 ? `${totalDeals} deals found` : 'No current deals'}</span>
             </div>
           </div>
         </div>
@@ -207,20 +165,41 @@ export default function BrandPage() {
             ))}
           </div>
         ) : deals.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-xl">
+          <div className="rounded-xl bg-white px-4 py-12 text-center">
             <div className="text-6xl mb-4">🔍</div>
-            <h3 className="text-xl font-semibold mb-2 text-gray-800">No {brand.name} deals found</h3>
-            <p className="text-gray-500 mb-4">Check back soon for new deals!</p>
+            <h3 className="text-xl font-semibold mb-2 text-gray-800">No current {brand.name} deals</h3>
+            <p className="text-gray-500 mb-6">This brand has no active listings right now. Browse brands that currently have deals, or see the latest catalog.</p>
+            {activeBrands.length > 0 && (
+              <div className="mb-6 flex flex-wrap justify-center gap-2">
+                {activeBrands.slice(0, 10).map((entry) => (
+                  <Link
+                    key={entry.slug}
+                    to={`/brand/${entry.slug}`}
+                    className="inline-flex min-h-11 items-center rounded-full border border-gray-200 bg-gray-50 px-4 py-2 text-sm text-gray-700 hover:border-orange-200 hover:text-orange-700"
+                  >
+                    {entry.name}
+                  </Link>
+                ))}
+              </div>
+            )}
             <Link 
               to="/"
-              className="inline-flex items-center gap-2 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+              className="inline-flex min-h-11 items-center gap-2 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
             >
               Browse All Deals
             </Link>
+            {relatedDeals.length > 0 && (
+              <div className="mt-10 text-left">
+                <h3 className="mb-4 text-lg font-semibold text-gray-800">Related deals</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {relatedDeals.map((deal, index) => <DealCard key={deal.id} deal={deal} priority={index < 2} />)}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {deals.map(deal => <DealCard key={deal.id} deal={deal} brandName={brand.name} />)}
+            {deals.map((deal, index) => <DealCard key={deal.id} deal={deal} priority={index < 4} listName={`${brand.name} deals`} />)}
           </div>
         )}
       </div>
@@ -229,7 +208,11 @@ export default function BrandPage() {
       <div className="bg-white py-12">
         <div className="max-w-3xl mx-auto px-4">
           <h2 className="text-2xl font-bold text-gray-800 mb-4">About {brand.name}</h2>
-          <p className="text-gray-600 mb-6">{brand.longDescription}</p>
+          <p className="text-gray-600 mb-6">
+            {totalDeals > 0
+              ? brand.longDescription
+              : `${brand.name} pages stay available for search, but we only list active deals. Check the brands below for current inventory.`}
+          </p>
           
           <h3 className="font-semibold text-gray-800 mb-3">Popular {brand.name} Items:</h3>
           <div className="flex flex-wrap gap-2 mb-8">
@@ -262,7 +245,7 @@ export default function BrandPage() {
       <div className="max-w-7xl mx-auto px-4 py-12">
         <h2 className="text-xl font-bold text-gray-800 mb-6">Explore Other Luxury Brands</h2>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {allBrands()
+          {(activeBrands.length ? activeBrands : allBrands())
             .filter((entry) => entry.slug !== brandSlug)
             .slice(0, 8)
             .map((entry) => (
@@ -271,7 +254,7 @@ export default function BrandPage() {
                 to={`/brand/${entry.slug}`}
                 className="bg-white rounded-xl p-4 text-center hover:shadow-lg transition-shadow border border-gray-100"
               >
-                <span className="text-3xl mb-2 block">{entry.logo}</span>
+                <span className="text-3xl mb-2 block">{entry.logo || brandBySlug(entry.slug)?.logo || '✦'}</span>
                 <span className="font-medium text-gray-800">{entry.name}</span>
               </Link>
             ))}

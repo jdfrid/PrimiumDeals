@@ -27,21 +27,61 @@ function categoryIdFor(name, ebayCategoryId) {
   return result.lastInsertRowid;
 }
 
+export function isCjProviderEnabled(prepareFn = prepare) {
+  try {
+    const row = prepareFn('SELECT enabled FROM providers WHERE id = ?').get('cj');
+    return !row || Number(row.enabled) === 1;
+  } catch {
+    return true;
+  }
+}
+
+export function shouldSkipAutomaticCjSync({ configured, providerEnabled }) {
+  if (!configured) return { skip: true, reason: 'CJ_API_TOKEN not set' };
+  if (!providerEnabled) return { skip: true, reason: 'CJ provider disabled' };
+  return { skip: false, reason: null };
+}
+
+function skippedResult(reason) {
+  return {
+    success: true,
+    skipped: true,
+    reason,
+    itemsFound: 0,
+    itemsAdded: 0,
+    itemsUpdated: 0,
+    itemsRemoved: 0
+  };
+}
+
+export function deactivateUnavailableCjDeals(sourceIds, prepareFn = prepare) {
+  let removed = 0;
+  for (const sourceItemId of sourceIds || []) {
+    const id = String(sourceItemId || '').trim();
+    if (!id) continue;
+    const existing = prepareFn(
+      'SELECT id, is_active FROM deals WHERE ebay_item_id = ? OR source_item_id = ?'
+    ).get(id, id);
+    if (!existing || !Number(existing.is_active)) continue;
+    prepareFn('UPDATE deals SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existing.id);
+    removed++;
+  }
+  return removed;
+}
+
 /**
  * Import CJ / Ashford products. Safe no-op when CJ_API_TOKEN is unset.
+ * Automatic (scheduled/startup) runs also skip when the CJ provider is disabled.
  */
-export async function syncCjCatalog() {
+export async function syncCjCatalog({ automatic = false } = {}) {
   if (!cjService.isConfigured()) {
     console.log('CJ sync skipped (CJ_API_TOKEN not set)');
-    return {
-      success: true,
-      skipped: true,
-      reason: 'CJ_API_TOKEN not set',
-      itemsFound: 0,
-      itemsAdded: 0,
-      itemsUpdated: 0,
-      itemsRemoved: 0
-    };
+    return skippedResult('CJ_API_TOKEN not set');
+  }
+
+  if (automatic && !isCjProviderEnabled()) {
+    console.log('CJ sync skipped (provider disabled in admin settings)');
+    return skippedResult('CJ provider disabled');
   }
 
   const brands = luxuryBrands();
@@ -53,18 +93,21 @@ export async function syncCjCatalog() {
 
   let itemsAdded = 0;
   let itemsUpdated = 0;
-  let itemsRemoved = 0;
+  let itemsRemoved = deactivateUnavailableCjDeals(fetched.unavailableIds || []);
   const newDealIds = [];
 
   for (const item of fetched.items) {
     const dbCategoryId = categoryIdFor(item.categoryName, item.categoryId);
+    const merchantName = String(item.sellerName || item.merchantName || 'Ashford').trim() || 'Ashford';
+    const displayMerchant = merchantName.toLowerCase() === 'ashford' ? 'Ashford' : merchantName;
+    const brand = String(item.brand || '').trim();
     const existingDeal = prepare('SELECT id, current_price, discount_percent FROM deals WHERE ebay_item_id = ? OR source_item_id = ?').get(
       item.sourceItemId,
       item.sourceItemId
     );
     if (existingDeal) {
       prepare(
-        'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, seller_name = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        'UPDATE deals SET title = ?, image_url = ?, original_price = ?, current_price = ?, discount_percent = ?, has_real_discount = ?, currency = ?, condition = ?, ebay_url = ?, category_id = ?, source = ?, seller_name = ?, brand = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
       ).run(
         item.title,
         item.imageUrl,
@@ -77,7 +120,8 @@ export async function syncCjCatalog() {
         item.affiliateUrl,
         dbCategoryId,
         'cj',
-        item.sellerName,
+        displayMerchant,
+        brand,
         existingDeal.id
       );
       if (existingDeal.current_price !== item.currentPrice || existingDeal.discount_percent !== item.discountPercent) {
@@ -85,7 +129,7 @@ export async function syncCjCatalog() {
       }
     } else {
       const insertResult = prepare(
-        'INSERT INTO deals (ebay_item_id, source_item_id, source, title, description, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id, seller_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO deals (ebay_item_id, source_item_id, source, title, description, image_url, original_price, current_price, discount_percent, has_real_discount, currency, condition, ebay_url, category_id, seller_name, brand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).run(
         item.sourceItemId,
         item.sourceItemId,
@@ -101,7 +145,8 @@ export async function syncCjCatalog() {
         item.condition || 'New',
         item.affiliateUrl,
         dbCategoryId,
-        item.sellerName
+        displayMerchant,
+        brand
       );
       itemsAdded++;
       if (insertResult.lastInsertRowid) newDealIds.push(Number(insertResult.lastInsertRowid));
@@ -110,7 +155,7 @@ export async function syncCjCatalog() {
 
   try {
     const catalogRows = prepare(
-      'SELECT id, title, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
+      'SELECT id, title, brand, condition, image_url, is_active, discount_percent, original_price, current_price, has_real_discount, created_at, source, seller_name, seller_rating, seller_feedback_score, seller_top_rated FROM deals'
     ).all();
     applyCatalogCuration(getDb(), catalogRows, brands);
   } catch (err) {
@@ -119,7 +164,7 @@ export async function syncCjCatalog() {
 
   saveDatabase();
   console.log(
-    `CJ sync finished: fetched ${fetched.fetched} API rows, kept ${fetched.items.length}, added ${itemsAdded}, updated ${itemsUpdated}, next offset ${fetched.nextOffset}`
+    `CJ sync finished: fetched ${fetched.fetched} API rows, kept ${fetched.items.length}, added ${itemsAdded}, updated ${itemsUpdated}, removed ${itemsRemoved}, next offset ${fetched.nextOffset}`
   );
 
   return {
@@ -137,8 +182,12 @@ export async function syncCjCatalog() {
 }
 
 export function backfillCjIfEmpty() {
-  if (!cjService.isConfigured()) {
-    console.log('CJ startup import skipped (CJ_API_TOKEN not set)');
+  const decision = shouldSkipAutomaticCjSync({
+    configured: cjService.isConfigured(),
+    providerEnabled: isCjProviderEnabled()
+  });
+  if (decision.skip) {
+    console.log(`CJ startup import skipped (${decision.reason})`);
     return false;
   }
   let active = 0;
@@ -154,7 +203,7 @@ export function backfillCjIfEmpty() {
   }
   console.log('No active CJ deals. Background Ashford import starting.');
   setImmediate(() => {
-    syncCjCatalog().catch((err) => {
+    syncCjCatalog({ automatic: true }).catch((err) => {
       console.error('CJ startup import failed:', err.message);
     });
   });

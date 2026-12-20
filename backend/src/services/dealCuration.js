@@ -347,15 +347,28 @@ export function cjBrandsForAllowList(brands) {
   return out;
 }
 
-export function cjCatalogRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
-  return listingRejectionReason({
+export function cjCatalogRejectionReason({ title, brand, condition, brands, discountPercent, originalPrice, currentPrice }) {
+  const allow = cjBrandsForAllowList(brands);
+  const reason = listingRejectionReason({
     title,
     condition,
-    brands: cjBrandsForAllowList(brands),
+    brands: allow,
     discountPercent,
     originalPrice,
     currentPrice
   });
+  if (reason !== 'brand') return reason;
+  if (allow.length && titleMatchesBrand(brand, allow)) return null;
+  return 'brand';
+}
+
+/** Match a catalog row to a brand using the title or a verified feed brand field. */
+export function dealMatchesBrand(deal, brandName) {
+  const name = String(brandName || '').trim();
+  if (!deal || !name) return false;
+  if (titleMatchesBrand(deal.title, [name])) return true;
+  const stored = String(deal.brand || '').trim();
+  return Boolean(stored) && titleMatchesBrand(stored, [name]);
 }
 
 export function listingRejectionReason({ title, condition, brands, discountPercent, originalPrice, currentPrice }) {
@@ -534,6 +547,7 @@ export function applyCatalogCuration(db, rows, brands) {
         : source === 'cj'
           ? cjCatalogRejectionReason({
               title: row.title,
+              brand: row.brand,
               condition: row.condition || 'New',
               brands,
               ...pricing
