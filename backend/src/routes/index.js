@@ -11,6 +11,7 @@ import voicePlannerRoutes from './voicePlannerRoutes.js';
 import { resolveDealOutboundUrl } from '../utils/dealOutboundUrl.js';
 import { sendGa4ClickOut } from '../services/ga4.js';
 import { publicApiRobotsGuard } from '../middleware/publicRobots.js';
+import { publicAmazonConfig } from '../utils/amazonAssociates.js';
 import { brandFromTitle } from '../services/catalogDiversity.js';
 import { ALIEXPRESS_OFFICIAL_BRANDS, DEFAULT_LUXURY_BRANDS } from '../services/dealCuration.js';
 import { adminReseedSampleDeals } from '../services/sampleDealsSeed.js';
@@ -102,6 +103,9 @@ router.get('/public/deals/:id/related', dealsController.getPublicRelatedDeals);
 router.get('/public/deals/:id', dealsController.getPublicDealById);
 router.get('/public/categories', categoriesController.getPublicCategories);
 router.get('/public/brands', dealsController.getPublicBrands);
+router.get('/public/config', (_req, res) => {
+  res.json(publicAmazonConfig());
+});
 
 // Clear all deals to refresh with correct URLs
 router.get('/debug/clear-deals', authenticateToken, requireRole('admin'), (req, res) => {

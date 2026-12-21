@@ -43,7 +43,7 @@ export default function PrivacyPage() {
             <section>
               <h2 className="text-xl font-bold text-gray-900 mb-2">Affiliate links</h2>
               <p>
-                Deal buttons go through DealsLuxy and then to the seller on eBay, AliExpress or other marketplaces. The marketplace may set its own cookies and pay a commission if you buy. That commission does not change the price. The seller’s site has its own privacy policy, which applies once you leave DealsLuxy.
+                Deal buttons go through DealsLuxy and then to the seller on eBay, AliExpress or other marketplaces. Amazon links go directly to amazon.com with our associate tag. The marketplace may set its own cookies and pay a commission if you buy. That commission does not change the price. The seller’s site has its own privacy policy, which applies once you leave DealsLuxy. As an Amazon Associate I earn from qualifying purchases.
               </p>
             </section>
 

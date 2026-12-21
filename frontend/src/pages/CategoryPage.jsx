@@ -6,6 +6,7 @@ import NewsletterFooter from '../components/NewsletterFooter';
 import DealCard from '../components/DealCard';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import { brandBySlug } from '../data/catalog';
+import AmazonDealCta from '../components/AmazonDealCta';
 
 // Category configurations with SEO data
 const CATEGORIES = {
@@ -197,6 +198,14 @@ export default function CategoryPage() {
           
           <p className="text-white/70 max-w-2xl mt-4">{category.description}</p>
           
+          <div className="mt-5 max-w-3xl">
+            <AmazonDealCta
+              categoryName={category.title.replace(/ Sale$/, '')}
+              categorySlug={categorySlug}
+              tone="dark"
+            />
+          </div>
+
           <div className="flex items-center gap-4 mt-4 text-sm text-white/60">
             <div className="flex items-center gap-1">
               <Clock size={14} />

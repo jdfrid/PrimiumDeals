@@ -1,5 +1,17 @@
 import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, dealMatchesBrand } from './dealCuration.js';
 import { brandFromTitle, diversifyDealPages } from './catalogDiversity.js';
+import {
+  AMAZON_ASSOCIATE_DISCLOSURE,
+  AMAZON_FEATURED_BRANDS,
+  AMAZON_FEATURED_CATEGORIES,
+  AMAZON_LINK_REL,
+  amazonBrandCtaLabel,
+  amazonBrandDealsUrl,
+  amazonCategoryCtaLabel,
+  amazonCategoryDealsUrl,
+  amazonTodaysDealsUrl,
+  resolveAmazonAssociateTag
+} from '../utils/amazonAssociates.js';
 
 /** Same public predicate as GET /api/public/deals: active rows only. */
 export const PUBLIC_DEAL_SQL = `
@@ -462,6 +474,36 @@ function renderDealItems(deals, names) {
 /**
  * Semantic HTML for non-JS crawlers. The storefront hides this node before paint.
  */
+function amazonAnchor(href, label) {
+  if (!href) return '';
+  return `<a href="${escapeHtml(href)}" target="_blank" rel="${AMAZON_LINK_REL}">${escapeHtml(label)}</a>`;
+}
+
+export function renderAmazonSnapshotBlock({ kind, brand, category, tag = resolveAmazonAssociateTag() } = {}) {
+  const disclosure = `<p>${escapeHtml(AMAZON_ASSOCIATE_DISCLOSURE)}</p>`;
+  if (!tag) return disclosure;
+
+  if (kind === 'brand' && brand) {
+    const href = amazonBrandDealsUrl(brand.name, tag);
+    return `<nav aria-label="Amazon brand deals"><p>${amazonAnchor(href, amazonBrandCtaLabel(brand.name))}</p><p>Check live price on Amazon.</p>${disclosure}</nav>`;
+  }
+  if ((kind === 'category' || kind === 'landing') && category) {
+    const href = amazonCategoryDealsUrl(category.slug, tag);
+    const labelName = AMAZON_FEATURED_CATEGORIES.find((entry) => entry.slug === category.slug)?.name || category.name;
+    return `<nav aria-label="Amazon category deals"><p>${amazonAnchor(href, amazonCategoryCtaLabel(labelName))}</p><p>Check live price on Amazon.</p>${disclosure}</nav>`;
+  }
+  if (kind === 'home' || kind === 'today') {
+    const brandLinks = AMAZON_FEATURED_BRANDS
+      .map((entry) => amazonAnchor(amazonBrandDealsUrl(entry.name, tag), entry.name))
+      .join(' ');
+    const categoryLinks = AMAZON_FEATURED_CATEGORIES
+      .map((entry) => amazonAnchor(amazonCategoryDealsUrl(entry.slug, tag), entry.name))
+      .join(' ');
+    return `<nav aria-label="Shop Live Deals on Amazon"><h2>Shop Live Deals on Amazon</h2><p>${amazonAnchor(amazonTodaysDealsUrl(tag), 'Shop live deals on Amazon')}</p><p>Check live price on Amazon.</p><p>${brandLinks}</p><p>${categoryLinks}</p>${disclosure}</nav>`;
+  }
+  return disclosure;
+}
+
 export function renderStorefrontSnapshot({
   heading,
   intro,
@@ -471,10 +513,12 @@ export function renderStorefrontSnapshot({
   navCategories = [],
   navBrands = [],
   relatedCollections = [],
-  focusDeal = null
+  focusDeal = null,
+  amazonHtml = ''
 }) {
   const names = brandNames();
   const nav = renderNav(navCategories, navBrands);
+  const amazon = amazonHtml || `<p>${escapeHtml(AMAZON_ASSOCIATE_DISCLOSURE)}</p>`;
   if (focusDeal) {
     const brand = String(focusDeal.brand || '').trim() || brandFromTitle(focusDeal.title, names) || '';
     const brandEntry = brand ? brandBySlug(toSlug(brand)) : null;
@@ -495,6 +539,7 @@ export function renderStorefrontSnapshot({
       <p><a href="/deal/${Number(focusDeal.id)}">${escapeHtml(focusDeal.title || 'Deal')}</a></p>
       ${category ? `<p><a href="/category/${category.slug}">${escapeHtml(category.heading)}</a></p>` : ''}
       ${brandEntry ? `<p><a href="/brand/${brandEntry.slug}">${escapeHtml(brandEntry.name)}</a></p>` : ''}
+      ${amazon}
       ${nav}
     </article>`;
   }
@@ -513,6 +558,7 @@ export function renderStorefrontSnapshot({
     <p>${escapeHtml(intro || '')}</p>
     ${list}
     ${relatedNav}
+    ${amazon}
     ${nav}
   </section>`;
 }
