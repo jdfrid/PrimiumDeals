@@ -35,6 +35,9 @@ services:
       #   sync: false
       - key: EBAY_CAMPAIGN_ID
         sync: false
+      # Public Amazon Associates US store ID. Unset defaults to dealsluxy-20. Empty disables Amazon links.
+      - key: AMAZON_ASSOCIATE_TAG
+        value: dealsluxy-20
       # Optional AliExpress Affiliates API. Missing values skip AliExpress and leave eBay running.
       - key: ALIEXPRESS_APP_KEY
         sync: false

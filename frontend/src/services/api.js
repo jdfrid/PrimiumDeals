@@ -144,6 +144,10 @@ class ApiService {
     return this.request('/public/brands');
   }
 
+  async getPublicConfig() {
+    return this.request('/public/config');
+  }
+
   async getUsers() {
     return this.request('/users');
   }

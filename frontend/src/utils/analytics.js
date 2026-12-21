@@ -192,6 +192,24 @@ export function trackDealClick(deal, options) {
   trackOutboundDealClick(deal, options);
 }
 
+/**
+ * Amazon outbound click. The browser still opens the direct amazon.com URL;
+ * this only records a GA4 event and does not rewrite or cloak the href.
+ */
+export function trackAmazonOutboundClick({ href, label, brand, category } = {}) {
+  const payload = {
+    source: 'amazon',
+    link_url: href,
+    link_text: label,
+    brand,
+    category,
+    transport_type: 'beacon'
+  };
+  if (typeof window.gtag === 'function') {
+    window.gtag('event', 'click_out', payload);
+  }
+}
+
 function gtagEvent(name, params) {
   if (typeof window.gtag !== 'function') return;
   window.gtag('event', name, {

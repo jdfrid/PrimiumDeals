@@ -7,6 +7,7 @@ import NewsletterFooter from '../components/NewsletterFooter';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import TelegramChannelCta from '../components/TelegramChannelCta';
 import DealCard from '../components/DealCard';
+import AmazonLiveDealsStrip from '../components/AmazonLiveDealsStrip';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import { displayCategoryName, formatDealCount, listingSearchParams, splitCategoryChips } from '../utils/catalogUi';
 
@@ -354,6 +355,7 @@ export default function HomePage() {
         )}
       </main>
 
+      <AmazonLiveDealsStrip />
       <div className="md:hidden">
         <TelegramChannelCta />
       </div>

@@ -67,7 +67,10 @@ export default function HowItWorksPage() {
             <div>
               <h2 className="text-xl font-bold text-gray-800 mb-3">Affiliate Disclosure</h2>
               <p className="text-gray-600 mb-4">
-                <strong>DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners.</strong> If you buy through our links we may earn a commission at no extra cost to you.
+                <strong>DealsLuxy participates in affiliate programs, including the eBay Partner Network, Amazon Associates, AliExpress Affiliates, and other partners.</strong> If you buy through our links we may earn a commission at no extra cost to you.
+              </p>
+              <p className="text-gray-600 mb-4">
+                As an Amazon Associate I earn from qualifying purchases.
               </p>
               <p className="text-gray-600 mb-4">
                 When you click on a deal and make a purchase, we may earn a small commission at no 

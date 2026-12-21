@@ -213,7 +213,7 @@ export default function ProvidersManager() {
                       type="text"
                       value={provider.partnerId}
                       onChange={(e) => handleProviderChange('amazon', 'partnerId', e.target.value)}
-                      placeholder="your-associate-id"
+                      placeholder="dealsluxy-20"
                       className="w-full input-dark"
                     />
                   </div>
@@ -294,8 +294,7 @@ export default function ProvidersManager() {
       <div className="glass rounded-xl p-6">
         <h3 className="font-bold text-white mb-2">📝 Note</h3>
         <p className="text-gray-400 text-sm">
-          Currently, only eBay is fully implemented. Amazon and AliExpress integrations are coming soon. 
-          You can save your credentials now and they will be used once the integrations are ready.
+          eBay, AliExpress, and CJ imports are live. Amazon Associates links use the public store ID from AMAZON_ASSOCIATE_TAG (default dealsluxy-20). PA-API product import stays off until Amazon unlocks keys. Do not paste Amazon prices or product images here.
         </p>
       </div>
     </div>

@@ -87,6 +87,9 @@ EBAY_CERT_ID=
 EBAY_CAMPAIGN_ID=
 EBAY_TOKEN=
 
+# Amazon Associates US public store ID. Unset defaults to dealsluxy-20. Set empty to disable Amazon links.
+AMAZON_ASSOCIATE_TAG=dealsluxy-20
+
 # AliExpress Affiliates API (optional). Leave unset and eBay keeps working.
 ALIEXPRESS_APP_KEY=
 ALIEXPRESS_APP_SECRET=
@@ -109,6 +112,7 @@ Set these on the web service (see `render.yaml`). Values marked required must be
 | `EBAY_APP_ID` | yes, for imports | eBay application Client ID |
 | `EBAY_CERT_ID` or `EBAY_CLIENT_SECRET` | yes, for imports | eBay application Client Secret |
 | `EBAY_CAMPAIGN_ID` | yes, for affiliate links | eBay Partner Network campaign id |
+| `AMAZON_ASSOCIATE_TAG` | no | Amazon Associates US store ID. Defaults to `dealsluxy-20`. Set empty to hide Amazon outbound links |
 | `EBAY_DEV_ID` | no | eBay Dev ID, if you use it |
 | `DATA_DIR` | recommended | Persistent disk path so `deals.db` survives redeploys |
 | `TELEGRAM_BOT_TOKEN` | no | Telegram auto-post |

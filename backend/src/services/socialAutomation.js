@@ -458,7 +458,7 @@ class SocialAutomationService {
   }
 
   buildDailyDigestMessage(deals) {
-    const disclosure = 'DealsLuxy participates in affiliate programs, including the eBay Partner Network and AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you.';
+    const disclosure = 'DealsLuxy participates in affiliate programs, including the eBay Partner Network, Amazon Associates, AliExpress Affiliates, and other partners. If you buy through our links we may earn a commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases.';
     const lines = [
       '<b>Today\'s top DealsLuxy deals</b>',
       ''

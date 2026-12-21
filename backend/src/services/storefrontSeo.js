@@ -19,6 +19,7 @@ import {
   loadDealById,
   loadPublicDeals,
   newestStamp,
+  renderAmazonSnapshotBlock,
   renderCategoryRss,
   renderRss,
   renderStorefrontSnapshot,
@@ -695,7 +696,8 @@ export function sendStorefront(req, res, { html, prepare }) {
       finish(404, notFoundMeta(), renderStorefrontSnapshot({
         heading: 'Page not found',
         intro: 'This page is not on DealsLuxy.',
-        showDeals: false
+        showDeals: false,
+        amazonHtml: renderAmazonSnapshotBlock()
       }));
       return;
     }
@@ -710,7 +712,8 @@ export function sendStorefront(req, res, { html, prepare }) {
       }, renderStorefrontSnapshot({
         heading: 'Deal unavailable',
         intro: 'This listing is no longer active.',
-        showDeals: false
+        showDeals: false,
+        amazonHtml: renderAmazonSnapshotBlock()
       }));
       return;
     }
@@ -722,7 +725,8 @@ export function sendStorefront(req, res, { html, prepare }) {
       showDeals: false,
       focusDeal: row,
       navCategories: categoriesWithDeals(catalog),
-      navBrands: brandsWithDeals(catalog)
+      navBrands: brandsWithDeals(catalog),
+      amazonHtml: renderAmazonSnapshotBlock()
     }));
     return;
   }
@@ -732,7 +736,8 @@ export function sendStorefront(req, res, { html, prepare }) {
     finish(404, notFoundMeta(), renderStorefrontSnapshot({
       heading: 'Page not found',
       intro: 'This page is not on DealsLuxy.',
-      showDeals: false
+      showDeals: false,
+      amazonHtml: renderAmazonSnapshotBlock()
     }));
     return;
   }
@@ -770,6 +775,7 @@ export function sendStorefront(req, res, { html, prepare }) {
     navBrands: brandsWithDeals(catalog),
     relatedCollections: kind === 'collection'
       ? COLLECTION_PAGES.filter((page) => page.path !== pathname)
-      : []
+      : [],
+    amazonHtml: renderAmazonSnapshotBlock({ kind, brand, category })
   }));
 }

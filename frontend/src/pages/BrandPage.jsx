@@ -5,6 +5,7 @@ import api from '../services/api';
 import { allBrands, brandBySlug } from '../data/catalog';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import DealCard from '../components/DealCard';
+import AmazonDealCta from '../components/AmazonDealCta';
 
 export default function BrandPage() {
   const { brandSlug } = useParams();
@@ -116,6 +117,10 @@ export default function BrandPage() {
               : `${brand.name} is on our allow-list, but there are no active listings right now. Browse brands that currently have deals.`}
           </p>
           
+          <div className="mt-6 max-w-3xl">
+            <AmazonDealCta brandName={brand.name} tone="dark" />
+          </div>
+
           <div className="flex items-center gap-4 mt-6 text-sm text-white/70">
             <div className="flex items-center gap-1">
               <Clock size={14} />
