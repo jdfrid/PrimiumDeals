@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import api from '../services/api';
-import TelegramChannelCta from '../components/TelegramChannelCta';
 import DealCard from '../components/DealCard';
+import StayInLoop from '../components/StayInLoop';
 import AmazonDealCta from '../components/AmazonDealCta';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import { evergreenBySlug, relatedEvergreenPages } from '../data/evergreen';
@@ -98,11 +98,7 @@ export default function EvergreenLandingPage() {
         </div>
       </div>
 
-      <div className="mx-auto flex max-w-7xl justify-start px-4 py-6">
-        <TelegramChannelCta variant="button" />
-      </div>
-
-      <div className="mx-auto max-w-7xl px-4 pb-6">
+      <div className="mx-auto max-w-7xl px-4 pb-6 pt-6">
         <AffiliateDisclosure />
       </div>
 
@@ -142,6 +138,8 @@ export default function EvergreenLandingPage() {
           </div>
         )}
       </div>
+
+      <StayInLoop newsletterSource="evergreen" />
 
       <section className="border-t bg-white py-10">
         <div className="mx-auto max-w-7xl px-4">

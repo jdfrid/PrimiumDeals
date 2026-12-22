@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import api from '../services/api';
-import TelegramChannelCta from '../components/TelegramChannelCta';
 import DealCard from '../components/DealCard';
+import StayInLoop from '../components/StayInLoop';
 import { COLLECTION_PAGES, collectionBySlug } from '../data/collections';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 
@@ -69,11 +69,7 @@ export default function CollectionLandingPage() {
         </div>
       </div>
 
-      <div className="mx-auto flex max-w-7xl justify-start px-4 py-6">
-        <TelegramChannelCta variant="button" />
-      </div>
-
-      <div className="mx-auto max-w-7xl px-4 pb-12">
+      <div className="mx-auto max-w-7xl px-4 pb-12 pt-6">
         {loading ? (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[...Array(8)].map((_, i) => (
@@ -95,6 +91,8 @@ export default function CollectionLandingPage() {
           </div>
         )}
       </div>
+
+      <StayInLoop newsletterSource="collection" />
 
       <section className="border-t bg-white py-10">
         <div className="mx-auto max-w-7xl px-4">

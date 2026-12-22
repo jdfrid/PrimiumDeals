@@ -1,4 +1,4 @@
-import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, dealMatchesBrand } from './dealCuration.js';
+import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS, dealMatchesBrand, upgradeEbayImageUrl } from './dealCuration.js';
 import { brandFromTitle, diversifyDealPages } from './catalogDiversity.js';
 import {
   AMAZON_ASSOCIATE_DISCLOSURE,
@@ -593,14 +593,6 @@ function xmlEscape(value) {
     .replace(/"/g, '&quot;');
 }
 
-function imageMime(url) {
-  const clean = String(url).split('?')[0].toLowerCase();
-  if (clean.endsWith('.png')) return 'image/png';
-  if (clean.endsWith('.webp')) return 'image/webp';
-  if (clean.endsWith('.gif')) return 'image/gif';
-  return 'image/jpeg';
-}
-
 function rssDate(value) {
   const time = parseTimestamp(value);
   return new Date(time || Date.now()).toUTCString();
@@ -613,35 +605,72 @@ function rssDealLink(origin, deal, { utm = false } = {}) {
   return utm ? `${base}?${RSS_UTM}` : base;
 }
 
-function rssMediaTags(deal) {
-  const image = safeImageUrl(deal.image_url);
-  if (!image) return '';
-  return `\n      <enclosure url="${xmlEscape(image)}" type="${imageMime(image)}" length="0" />\n      <media:content url="${xmlEscape(image)}" medium="image" />`;
+function rssImageUrl(deal) {
+  const original = safeImageUrl(deal?.image_url);
+  if (!original) return '';
+  return safeImageUrl(upgradeEbayImageUrl(original)) || original;
 }
 
-export function renderRss(deals, { origin = 'https://dealsluxy.com', limit = 50 } = {}) {
-  const items = byNewest(activeDeals(deals)).slice(0, limit).map((deal) => {
-    const link = rssDealLink(origin, deal);
-    const current = formatMoney(deal.current_price, deal.currency);
-    const original = hasOriginalPrice(deal) ? formatMoney(deal.original_price, deal.currency) : '';
-    const seller = sellerNameForSource(deal.source, deal.seller_name);
-    const description = original ? `${current} (was ${original})` : current;
-    return `    <item>
-      <title>${xmlEscape(deal.title || 'Deal')}</title>
+function rssMediaTags(deal) {
+  const image = rssImageUrl(deal);
+  if (!image) return '';
+  // Pinterest Business Auto-RSS requires both media:content and an enclosure.
+  return `\n      <enclosure url="${xmlEscape(image)}" type="image/jpeg" length="0" />\n      <media:content url="${xmlEscape(image)}" medium="image" />`;
+}
+
+function rssBrandName(deal) {
+  const stored = String(deal?.brand || '').trim();
+  if (stored) return stored;
+  return brandFromTitle(deal?.title, brandNames()) || '';
+}
+
+export function rssItemTitle(deal) {
+  const product = cleanDealTitle(deal?.title);
+  const brand = rssBrandName(deal);
+  const headed = brand && !product.toLowerCase().startsWith(brand.toLowerCase())
+    ? `${brand} ${product}`
+    : product;
+  const current = formatMoney(deal?.current_price, deal?.currency);
+  if (hasPublishedDiscount(deal)) {
+    return `${headed} — ${current} (${publishedDiscountPercent(deal)}% off)`;
+  }
+  return current ? `${headed} — ${current}` : headed;
+}
+
+export function rssItemDescription(deal) {
+  const current = formatMoney(deal?.current_price, deal?.currency);
+  const seller = sellerNameForSource(deal?.source, deal?.seller_name);
+  const parts = [];
+  if (current) parts.push(`Price ${current}`);
+  if (hasOriginalPrice(deal)) parts.push(`original price ${formatMoney(deal.original_price, deal.currency)}`);
+  if (hasPublishedDiscount(deal)) parts.push(`${publishedDiscountPercent(deal)}% off`);
+  parts.push(`merchant ${seller}`);
+  return parts.join('. ') + '.';
+}
+
+function rssItemXml(deal, link) {
+  const seller = sellerNameForSource(deal.source, deal.seller_name);
+  return `    <item>
+      <title>${xmlEscape(rssItemTitle(deal))}</title>
       <link>${xmlEscape(link)}</link>
       <guid isPermaLink="true">${xmlEscape(link)}</guid>
       <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
-      <description>${xmlEscape(description)}</description>
+      <description>${xmlEscape(rssItemDescription(deal))}</description>
       <dc:creator>${xmlEscape(seller)}</dc:creator>
       <source>${xmlEscape(seller)}</source>${rssMediaTags(deal)}
     </item>`;
-  }).join('\n');
+}
+
+export function renderRss(deals, { origin = 'https://dealsluxy.com', limit = 50 } = {}) {
+  const items = byNewest(activeDeals(deals)).slice(0, limit).map((deal) => (
+    rssItemXml(deal, rssDealLink(origin, deal))
+  )).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>DealsLuxy</title>
+    <title>Dealsluxy Live Luxury Deals</title>
     <link>${origin}/</link>
-    <description>Luxury deals from marketplace sellers.</description>
+    <description>Live curated luxury deals from marketplace sellers.</description>
     <atom:link href="${origin}/rss.xml" rel="self" type="application/rss+xml" />
 ${items}
   </channel>
@@ -651,25 +680,9 @@ ${items}
 
 export function renderCategoryRss(deals, category, { origin = 'https://dealsluxy.com', limit = 50 } = {}) {
   if (!category) return null;
-  const items = byNewest(activeDeals(deals).filter((deal) => dealInCategory(deal, category))).slice(0, limit).map((deal) => {
-    const link = rssDealLink(origin, deal, { utm: true });
-    const title = cleanDealTitle(deal.title);
-    const current = formatMoney(deal.current_price, deal.currency);
-    const priced = hasPublishedDiscount(deal);
-    const original = priced ? formatMoney(deal.original_price, deal.currency) : '';
-    const discount = priced ? `${publishedDiscountPercent(deal)}% off` : '';
-    const seller = sellerNameForSource(deal.source, deal.seller_name);
-    const description = priced ? `${current} (was ${original}, ${discount})` : current;
-    return `    <item>
-      <title>${xmlEscape(title)}</title>
-      <link>${xmlEscape(link)}</link>
-      <guid isPermaLink="true">${xmlEscape(link)}</guid>
-      <pubDate>${xmlEscape(rssDate(deal.created_at || deal.updated_at))}</pubDate>
-      <description>${xmlEscape(description)}</description>
-      <dc:creator>${xmlEscape(seller)}</dc:creator>
-      <source>${xmlEscape(seller)}</source>${rssMediaTags(deal)}
-    </item>`;
-  }).join('\n');
+  const items = byNewest(activeDeals(deals).filter((deal) => dealInCategory(deal, category))).slice(0, limit).map((deal) => (
+    rssItemXml(deal, rssDealLink(origin, deal, { utm: true }))
+  )).join('\n');
   const self = `${origin}/rss/${category.slug}.xml`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">

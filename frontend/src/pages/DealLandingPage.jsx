@@ -85,9 +85,7 @@ export default function DealLandingPage() {
             deal ? (
               <>
                 <DealPreviewTrackCta deal={deal} />
-                <div className="flex justify-center md:justify-start">
-                  <TelegramChannelCta variant="button" />
-                </div>
+                <TelegramChannelCta variant="subtle" />
                 <button
                   type="button"
                   onClick={copyShareLink}

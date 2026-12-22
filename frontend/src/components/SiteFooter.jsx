@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SiteLogo from './SiteLogo';
 import AffiliateDisclosure from './AffiliateDisclosure';
-import { COLLECTION_PAGES } from '../data/collections';
+import { COLLECTION_PAGES, TELEGRAM_CHANNEL_URL } from '../data/collections';
 import { FEATURED_EVERGREEN_PAGES } from '../data/evergreen';
+import NewsletterSignup from './NewsletterSignup';
+import { TELEGRAM_CTA_LABEL } from './TelegramChannelCta';
 import api from '../services/api';
 
 export default function SiteFooter() {
@@ -41,6 +43,19 @@ export default function SiteFooter() {
               <li><Link to="/terms" className="inline-flex min-h-11 items-center hover:text-white transition-colors">Terms of Service</Link></li>
               <li><Link to="/privacy" className="inline-flex min-h-11 items-center hover:text-white transition-colors">Privacy Policy</Link></li>
               <li><Link to="/contact" className="inline-flex min-h-11 items-center hover:text-white transition-colors">Contact Us</Link></li>
+              <li>
+                <a href="/rss.xml" className="inline-flex min-h-11 items-center hover:text-white transition-colors">Live deals RSS</a>
+              </li>
+              <li>
+                <a
+                  href={TELEGRAM_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center hover:text-white transition-colors"
+                >
+                  {TELEGRAM_CTA_LABEL}
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -73,6 +88,10 @@ export default function SiteFooter() {
               </div>
             )}
           </div>
+        </div>
+
+        <div className="mt-8 max-w-xl">
+          <NewsletterSignup source="site-footer" compact tone="dark" />
         </div>
 
         <div className="mt-8">

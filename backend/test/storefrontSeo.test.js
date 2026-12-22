@@ -252,6 +252,7 @@ test('server HTML includes a deal snapshot and unknown or inactive deals are not
   assert.match(home.body, /href="\/brand\/coach"/);
   assert.match(home.body, /href="\/category\/handbags"/);
   assert.match(home.body, /application\/rss\+xml/);
+  assert.match(home.body, /Dealsluxy Live Luxury Deals/);
   assert.match(home.body, /\/rss\/watches\.xml/);
   assert.match(home.body, /href="\/gifts-under-100"/);
   assert.match(home.body, /"@type":"ItemList"/);
@@ -405,12 +406,13 @@ test('collection landing pages render unique snapshot copy, schema, and noindex 
 
 test('category RSS feeds use seller images, UTM links, and published discounts only', () => {
   const xml = renderCategoryRss(catalog, categoryBySlug('watches'));
-  assert.match(xml, /<title>OLEVS Quartz Watch<\/title>/);
+  assert.match(xml, /OLEVS Quartz Watch/);
   assert.match(xml, /utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=deals/);
   assert.match(xml, /<enclosure url="https:\/\/ae01\.alicdn\.com\/kf\/olevs\.jpg"/);
   assert.match(xml, /media:content/);
-  assert.match(xml, /USD 42\.00 \(was USD 60\.00/);
-  assert.equal(xml.includes('was USD 55'), false);
+  assert.match(xml, /Price USD 42\.00/);
+  assert.match(xml, /original price USD 60\.00/);
+  assert.equal(xml.includes('original price USD 55'), false);
   assert.match(xml, /USD 55\.00/);
   assert.equal(xml.includes('Coach Leather'), false);
 
@@ -428,9 +430,9 @@ test('category RSS feeds use seller images, UTM links, and published discounts o
     }
   ], categoryBySlug('handbags'));
   const toteItem = handbags.split('<item>').find((chunk) => chunk.includes('Coach Tote')) || '';
-  assert.match(toteItem, /<title>Coach Tote<\/title>/);
-  assert.match(toteItem, /<description>USD 90\.00<\/description>/);
-  assert.equal(toteItem.includes('was '), false);
+  assert.match(toteItem, /<title>Coach Tote — USD 90\.00<\/title>/);
+  assert.match(toteItem, /<description>Price USD 90\.00\. merchant eBay\.<\/description>/);
+  assert.equal(toteItem.includes('original price'), false);
   assert.match(handbags, /Women's Handbags|Designer handbags|Luxury deals|DealsLuxy/);
 
   const capture = () => {
@@ -439,6 +441,7 @@ test('category RSS feeds use seller images, UTM links, and published discounts o
       body: '',
       status(code) { this.statusCode = code; return this; },
       type() { return this; },
+      set() { return this; },
       send(body) { this.body = body; return this; }
     };
     return res;

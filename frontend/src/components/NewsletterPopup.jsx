@@ -6,9 +6,11 @@ import { trackSignUp } from '../utils/analytics';
 export default function NewsletterPopup() {
   const [isOpen, setIsOpen] = useState(false);
   const [email, setEmail] = useState('');
+  const [website, setWebsite] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
     const dismissed = localStorage.getItem('newsletter_dismissed');
@@ -68,12 +70,14 @@ export default function NewsletterPopup() {
         method: 'POST',
         body: JSON.stringify({ 
           email,
-          source: 'popup'
+          source: 'popup',
+          website
         })
       });
       
       if (response.success) {
         setSuccess(true);
+        setSuccessMessage(response.alreadySubscribed ? "You're already subscribed" : 'You are on the free weekly Top 5 list.');
         localStorage.setItem('newsletter_subscribed', 'true');
         
         // GA4: Track subscription
@@ -119,8 +123,8 @@ export default function NewsletterPopup() {
               <Gift size={24} />
             </div>
             <div>
-              <h2 id="newsletter-popup-title" className="text-xl font-bold">Get deal alerts</h2>
-              <p className="text-white/80 text-sm">Join 10,000+ smart shoppers</p>
+              <h2 id="newsletter-popup-title" className="text-xl font-bold">Get the Top 5 Luxury Deals Every Week — Free</h2>
+              <p className="text-white/80 text-sm">100% free. One email per week. Unsubscribe anytime.</p>
             </div>
           </div>
         </div>
@@ -133,7 +137,7 @@ export default function NewsletterPopup() {
                 <Check size={32} className="text-green-600" />
               </div>
               <h3 className="text-xl font-bold text-gray-800 mb-2">You're In! 🎉</h3>
-              <p className="text-gray-600">Check your inbox for the best deals.</p>
+              <p className="text-gray-600">{successMessage || 'You are on the free weekly Top 5 list.'}</p>
             </div>
           ) : (
             <>
@@ -142,19 +146,19 @@ export default function NewsletterPopup() {
                   <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0">
                     <Bell size={16} className="text-orange-600" />
                   </div>
-                  <span className="text-gray-700 text-sm">Daily alerts when recognized luxury brands are marked down</span>
+                  <span className="text-gray-700 text-sm">One free email each week with the Top 5 luxury deals</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
                     <Gift size={16} className="text-green-600" />
                   </div>
-                  <span className="text-gray-700 text-sm">Exclusive subscriber-only discounts</span>
+                  <span className="text-gray-700 text-sm">100% free, with no paid plan</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
                     <Mail size={16} className="text-blue-600" />
                   </div>
-                  <span className="text-gray-700 text-sm">Weekly top 10 deals curated for you</span>
+                  <span className="text-gray-700 text-sm">Unsubscribe anytime from any email</span>
                 </div>
               </div>
               
@@ -167,6 +171,16 @@ export default function NewsletterPopup() {
                     placeholder="Enter your email"
                     className="flex-1 px-4 py-3 border border-gray-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all"
                     disabled={loading}
+                  />
+                  <input
+                    type="text"
+                    name="website"
+                    value={website}
+                    onChange={(event) => setWebsite(event.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="hidden"
                   />
                   <button
                     type="submit"
