@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ChevronRight, Tag, Clock, Filter, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
-import NewsletterFooter from '../components/NewsletterFooter';
+import StayInLoop from '../components/StayInLoop';
 import DealCard from '../components/DealCard';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import { brandBySlug } from '../data/catalog';
@@ -343,8 +343,7 @@ export default function CategoryPage() {
         </div>
       </div>
       
-      {/* Newsletter */}
-      <NewsletterFooter />
+      <StayInLoop newsletterSource="category" />
       
       {/* Schema.org */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({

@@ -21,6 +21,14 @@ import cjService from '../services/cjService.js';
 import { syncCjCatalog } from '../services/cjSync.js';
 import socialAutomation from '../services/socialAutomation.js';
 import { submitFullIndexNow } from '../services/indexNow.js';
+import {
+  allowNewsletterAttempt,
+  clientIp,
+  honeypotFilled,
+  subscribeNewsletter,
+  unsubscribeNewsletter,
+  unsubscribePageHtml
+} from '../services/newsletterService.js';
 
 const router = express.Router();
 
@@ -941,77 +949,63 @@ router.get('/robots.txt', (req, res) => {
 // NEWSLETTER ROUTES
 // ============================================
 
+function wantsJson(req) {
+  const accept = String(req.headers.accept || '');
+  return accept.includes('application/json') && !accept.includes('text/html');
+}
+
+function sendUnsubscribeResult(req, res, result) {
+  if (wantsJson(req)) {
+    if (!result.found) {
+      return res.status(result.status).json({ success: false, error: 'Invalid unsubscribe link' });
+    }
+    return res.json({ success: true, message: 'You have been unsubscribed.' });
+  }
+  return res.status(result.status).type('html').send(unsubscribePageHtml({ ok: result.found, invalid: !result.found }));
+}
+
 // Subscribe to newsletter (public)
-router.post('/newsletter/subscribe', async (req, res) => {
+router.post('/newsletter/subscribe', (req, res) => {
   try {
-    const { email, name, source = 'website', preferences = {} } = req.body;
-    
-    if (!email || !email.includes('@')) {
-      return res.status(400).json({ error: 'Valid email is required' });
+    if (!allowNewsletterAttempt(clientIp(req))) {
+      return res.status(429).json({ error: 'Too many signup attempts. Please try again later.' });
     }
-    
-    const crypto = await import('crypto');
-    const confirmToken = crypto.randomBytes(32).toString('hex');
-    const unsubscribeToken = crypto.randomBytes(32).toString('hex');
-    
-    // Check if already subscribed
-    const existing = prepare('SELECT id, is_active FROM subscribers WHERE email = ?').get(email.toLowerCase());
-    
-    if (existing) {
-      if (existing.is_active) {
-        return res.json({ success: true, message: 'Already subscribed!', alreadySubscribed: true });
-      } else {
-        // Reactivate
-        prepare('UPDATE subscribers SET is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existing.id);
-        return res.json({ success: true, message: 'Welcome back! Subscription reactivated.' });
-      }
+
+    if (honeypotFilled(req.body)) {
+      return res.json({ success: true, message: 'You are subscribed to the free weekly Top 5 luxury deals email.' });
     }
-    
-    // New subscriber
-    prepare(`
-      INSERT INTO subscribers (email, name, preferences, source, confirm_token, unsubscribe_token)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(email.toLowerCase(), name || '', JSON.stringify(preferences), source, confirmToken, unsubscribeToken);
-    
-    console.log(`📧 New subscriber: ${email} from ${source}`);
-    
-    res.json({ 
-      success: true, 
-      message: 'Successfully subscribed! Check your email for confirmation.' 
-    });
+
+    const { email, name, source = 'website', preferences = {} } = req.body || {};
+    const result = subscribeNewsletter(prepare, { email, name, source, preferences });
+    if (result.status === 200 && result.body?.success && !result.body.alreadySubscribed) {
+      console.log(`📧 Newsletter signup from ${source || 'website'}`);
+    }
+    return res.status(result.status).json(result.body);
   } catch (error) {
     console.error('Subscribe error:', error);
     if (error.message?.includes('UNIQUE constraint')) {
-      return res.json({ success: true, message: 'Already subscribed!' });
+      return res.json({ success: true, alreadySubscribed: true, message: "You're already subscribed" });
     }
     res.status(500).json({ error: 'Failed to subscribe' });
   }
 });
 
-// Unsubscribe (public)
+// Unsubscribe (public) — query token is the documented form; path token stays for older links.
+router.get('/newsletter/unsubscribe', (req, res) => {
+  try {
+    const result = unsubscribeNewsletter(prepare, req.query.token);
+    return sendUnsubscribeResult(req, res, result);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to unsubscribe' });
+  }
+});
+
 router.get('/newsletter/unsubscribe/:token', (req, res) => {
   try {
-    const { token } = req.params;
-    const subscriber = prepare('SELECT id, email FROM subscribers WHERE unsubscribe_token = ?').get(token);
-    
-    if (!subscriber) {
-      return res.status(404).send('<h1>Invalid unsubscribe link</h1>');
-    }
-    
-    prepare('UPDATE subscribers SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(subscriber.id);
-    
-    res.send(`
-      <html>
-        <head><title>Unsubscribed</title></head>
-        <body style="font-family: sans-serif; text-align: center; padding: 50px;">
-          <h1>You've been unsubscribed</h1>
-          <p>You will no longer receive emails from Dealsluxy.</p>
-          <p><a href="https://dealsluxy.com">Return to website</a></p>
-        </body>
-      </html>
-    `);
+    const result = unsubscribeNewsletter(prepare, req.params.token);
+    return sendUnsubscribeResult(req, res, result);
   } catch (error) {
-    res.status(500).send('Error processing request');
+    res.status(500).json({ error: 'Failed to unsubscribe' });
   }
 });
 

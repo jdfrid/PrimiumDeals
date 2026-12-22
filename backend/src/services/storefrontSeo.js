@@ -422,9 +422,11 @@ export function injectSeo(html, meta) {
     .map((entry) => `<script type="application/ld+json">${JSON.stringify(entry).replace(/</g, '\\u003c')}</script>`)
     .join('\n');
   const rss = [
-    `<link rel="alternate" type="application/rss+xml" title="DealsLuxy deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss.xml`)}">`,
+    out.includes(`${CANONICAL_ORIGIN}/rss.xml`)
+      ? ''
+      : `<link rel="alternate" type="application/rss+xml" title="Dealsluxy Live Luxury Deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss.xml`)}">`,
     ...CATEGORY_PAGES.map((category) => `<link rel="alternate" type="application/rss+xml" title="DealsLuxy ${escapeHtml(category.name)} deals" href="${escapeHtml(`${CANONICAL_ORIGIN}/rss/${category.slug}.xml`)}">`)
-  ].join('\n');
+  ].filter(Boolean).join('\n');
   const headExtra = `${blocks ? `${blocks}\n` : ''}${rss}\n`;
   out = out.replace('</head>', `${headExtra}</head>`);
   return out;
@@ -608,15 +610,21 @@ export function sendSitemapDeals(req, res, prepare) {
   sendXml(res, sitemapDocument(prepare, Number(req.params.page)));
 }
 
+function sendRssXml(res, body) {
+  res.status(200);
+  res.set('Content-Type', 'application/rss+xml; charset=utf-8');
+  res.send(body);
+}
+
 export function sendRss(_req, res, prepare) {
   const hit = recall('rss');
   if (hit) {
-    res.status(200).type('application/rss+xml').send(hit);
+    sendRssXml(res, hit);
     return;
   }
   const body = renderRss(loadPublicDeals(prepare), { origin: CANONICAL_ORIGIN });
   remember('rss', body);
-  res.status(200).type('application/rss+xml').send(body);
+  sendRssXml(res, body);
 }
 
 export function sendCategoryRss(req, res, prepare) {
@@ -629,12 +637,12 @@ export function sendCategoryRss(req, res, prepare) {
   const cacheKey = `rss:${category.slug}`;
   const hit = recall(cacheKey);
   if (hit) {
-    res.status(200).type('application/rss+xml').send(hit);
+    sendRssXml(res, hit);
     return;
   }
   const body = renderCategoryRss(loadPublicDeals(prepare), category, { origin: CANONICAL_ORIGIN });
   remember(cacheKey, body);
-  res.status(200).type('application/rss+xml').send(body);
+  sendRssXml(res, body);
 }
 
 export function readIndexHtml(distDir) {

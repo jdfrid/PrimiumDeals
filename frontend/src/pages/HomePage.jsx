@@ -3,9 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Filter, Star } from 'lucide-react';
 import api from '../services/api';
 import NewsletterPopup from '../components/NewsletterPopup';
-import NewsletterFooter from '../components/NewsletterFooter';
 import AffiliateDisclosure from '../components/AffiliateDisclosure';
-import TelegramChannelCta from '../components/TelegramChannelCta';
+import StayInLoop from '../components/StayInLoop';
 import DealCard from '../components/DealCard';
 import AmazonLiveDealsStrip from '../components/AmazonLiveDealsStrip';
 import ShopByBrandPrice from '../components/ShopByBrandPrice';
@@ -250,10 +249,6 @@ export default function HomePage() {
 
       <AmazonLiveDealsStrip />
 
-      <div className="hidden md:block">
-        <TelegramChannelCta />
-      </div>
-
       <main className="container mx-auto px-4 py-3 md:py-6">
         <div className="mb-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 md:px-4 md:py-3">
           <AffiliateDisclosure className="text-amber-950" />
@@ -358,11 +353,8 @@ export default function HomePage() {
         )}
       </main>
 
-      <div className="md:hidden">
-        <TelegramChannelCta />
-      </div>
       <ShopByBrandPrice />
-      <NewsletterFooter />
+      <StayInLoop newsletterSource="home" />
       <NewsletterPopup />
     </div>
   );

@@ -91,7 +91,12 @@ test('IndexNow key file, category RSS, sitemap collections, and admin auth', asy
     assert.equal(mainRss.status, 200);
     assert.equal(feed.status, 200);
     const mainBody = await mainRss.text();
+    assert.match(mainRss.headers.get('content-type') || '', /application\/rss\+xml;\s*charset=utf-8/i);
+    assert.match(feed.headers.get('content-type') || '', /application\/rss\+xml;\s*charset=utf-8/i);
     assert.match(mainBody, /\/deal\/\d+/);
+    assert.match(mainBody, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\/"/);
+    assert.match(mainBody, /media:content/);
+    assert.match(mainBody, /enclosure/);
     assert.equal(mainBody.includes('utm_source=rss'), false);
 
     const watches = await fetch(`http://127.0.0.1:${port}/rss/watches.xml`);
