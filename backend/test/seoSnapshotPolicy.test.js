@@ -46,7 +46,7 @@ test('a failed filtered fetch still falls back to the snapshot', () => {
 });
 
 test('listing paths keep the snapshot and other storefront paths do not', () => {
-  for (const path of ['/', '/todays-deals', '/today', '/new', '/category/watches', '/category/sunglasses', '/brand/michael-kors', '/deal/12', '/designer-sale', '/luxury-watches-sale', '/designer-bags-sale', '/gifts-under-100', '/best-watches-under-100', '/best-sunglasses-under-150', '/end-of-year-sale']) {
+  for (const path of ['/', '/todays-deals', '/today', '/new', '/category/watches', '/category/sunglasses', '/brand/michael-kors', '/deal/12', '/deals/invicta', '/deals/watches-under-100', '/designer-sale', '/luxury-watches-sale', '/designer-bags-sale', '/gifts-under-100', '/best-watches-under-100', '/best-sunglasses-under-150', '/end-of-year-sale']) {
     assert.equal(isListingPath(path), true, path);
   }
   for (const path of ['/contact', '/privacy', '/terms', '/how-it-works', '/about', '/app', '/admin']) {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import SiteLogo from './SiteLogo';
 import AffiliateDisclosure from './AffiliateDisclosure';
 import { COLLECTION_PAGES } from '../data/collections';
+import { FEATURED_EVERGREEN_PAGES } from '../data/evergreen';
 import api from '../services/api';
 
 export default function SiteFooter() {
@@ -71,6 +72,21 @@ export default function SiteFooter() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="mt-8">
+          <h3 className="font-bold mb-4">Shop by Brand & Price</h3>
+          <div className="flex flex-wrap gap-2">
+            {FEATURED_EVERGREEN_PAGES.map((page) => (
+              <Link
+                key={page.slug}
+                to={page.path}
+                className="inline-flex min-h-11 items-center px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300 hover:bg-gray-700 transition-colors"
+              >
+                {page.heading}
+              </Link>
+            ))}
           </div>
         </div>
 

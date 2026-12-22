@@ -418,6 +418,9 @@ export function byHighestDiscount(deals) {
 export function selectCollectionDeals(collection, deals, { limit = 24 } = {}) {
   if (!collection) return [];
   let list = activeDeals(deals);
+  if (collection.brandName) {
+    list = list.filter((deal) => dealMatchesBrand(deal, collection.brandName));
+  }
   if (collection.categorySlug) {
     const category = categoryBySlug(collection.categorySlug);
     list = list.filter((deal) => dealInCategory(deal, category));
@@ -438,7 +441,7 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
-function renderNav(categories, brands) {
+function renderNav(categories, brands, evergreenPages = []) {
   const categoryLinks = (categories || [])
     .map((category) => `<a href="/category/${category.slug}">${escapeHtml(category.heading || category.name)}</a>`)
     .join(' ');
@@ -448,7 +451,13 @@ function renderNav(categories, brands) {
   const collectionLinks = COLLECTION_PAGES
     .map((page) => `<a href="${page.path}">${escapeHtml(page.heading)}</a>`)
     .join(' ');
-  return `<nav aria-label="Categories">${categoryLinks}</nav><nav aria-label="Brands">${brandLinks}</nav><nav aria-label="Collections">${collectionLinks}</nav>`;
+  const evergreenLinks = (evergreenPages || [])
+    .map((page) => `<a href="${page.path}">${escapeHtml(page.heading)}</a>`)
+    .join(' ');
+  const evergreenNav = evergreenLinks
+    ? `<nav aria-label="Shop by Brand and Price">${evergreenLinks}</nav>`
+    : '';
+  return `<nav aria-label="Categories">${categoryLinks}</nav><nav aria-label="Brands">${brandLinks}</nav><nav aria-label="Collections">${collectionLinks}</nav>${evergreenNav}`;
 }
 
 function renderDealItems(deals, names) {
@@ -520,14 +529,16 @@ export function renderStorefrontSnapshot({
   deals = [],
   showDeals = false,
   emptyMessage = '',
+  fallbackNote = '',
   navCategories = [],
   navBrands = [],
   relatedCollections = [],
+  evergreenPages = [],
   focusDeal = null,
   amazonHtml = ''
 }) {
   const names = brandNames();
-  const nav = renderNav(navCategories, navBrands);
+  const nav = renderNav(navCategories, navBrands, evergreenPages);
   const amazon = amazonHtml || `<p>${escapeHtml(AMAZON_ASSOCIATE_DISCLOSURE)}</p>`;
   if (focusDeal) {
     const brand = String(focusDeal.brand || '').trim() || brandFromTitle(focusDeal.title, names) || '';
@@ -566,6 +577,7 @@ export function renderStorefrontSnapshot({
   return `<section>
     <h1>${escapeHtml(heading || 'DealsLuxy')}</h1>
     <p>${escapeHtml(intro || '')}</p>
+    ${fallbackNote ? `<p>${escapeHtml(fallbackNote)}</p>` : ''}
     ${list}
     ${relatedNav}
     ${amazon}

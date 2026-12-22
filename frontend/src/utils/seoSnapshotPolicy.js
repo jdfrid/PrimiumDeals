@@ -20,7 +20,7 @@ export function decideSnapshot({
   return 'dismiss';
 }
 
-const LISTING_PATH = /^\/(?:$|todays-deals\/?$|today\/?$|new\/?$|category\/[a-z0-9-]+\/?$|brand\/[a-z0-9-]+\/?$|deal\/\d+\/?$|designer-sale\/?$|luxury-watches-sale\/?$|designer-bags-sale\/?$|gifts-under-100\/?$|best-watches-under-100\/?$|best-sunglasses-under-150\/?$|end-of-year-sale\/?$)/i;
+const LISTING_PATH = /^\/(?:$|todays-deals\/?$|today\/?$|new\/?$|category\/[a-z0-9-]+\/?$|brand\/[a-z0-9-]+\/?$|deal\/\d+\/?$|deals\/[a-z0-9-]+\/?$|designer-sale\/?$|luxury-watches-sale\/?$|designer-bags-sale\/?$|gifts-under-100\/?$|best-watches-under-100\/?$|best-sunglasses-under-150\/?$|end-of-year-sale\/?$)/i;
 
 export function isListingPath(pathname) {
   return LISTING_PATH.test(String(pathname || '/'));

@@ -26,6 +26,15 @@ import {
   selectSnapshotDeals,
   sellerNameForSource
 } from './storefrontContent.js';
+import {
+  evergreenAmazonContext,
+  evergreenByPath,
+  EVERGREEN_PAGES,
+  FEATURED_EVERGREEN_PAGES,
+  relatedEvergreenDeals,
+  relatedEvergreenPages,
+  selectEvergreenDeals
+} from './evergreenLandings.js';
 
 export const CANONICAL_ORIGIN = 'https://dealsluxy.com';
 export const OG_IMAGE = `${CANONICAL_ORIGIN}/og-image.jpg`;
@@ -332,6 +341,11 @@ export function resolveMeta(pathname, deal, context = null) {
     }
     return meta;
   }
+  const evergreen = evergreenByPath(pathName);
+  if (evergreen) {
+    return collectionMeta(evergreen, deals);
+  }
+  if (pathName === '/deals' || pathName.startsWith('/deals/')) return null;
   const dealMatch = pathName.match(/^\/deal\/(\d+)$/);
   if (dealMatch) {
     if (!deal || String(deal.id) !== dealMatch[1]) return null;
@@ -491,6 +505,7 @@ export function staticSitemapPaths() {
   const paths = Object.keys(STATIC_PAGES).filter((entry) => entry !== '/today' && entry !== '/new' && entry !== '/about');
   paths.push(...Object.keys(LANDINGS));
   paths.push(...COLLECTION_PAGES.map((page) => page.path));
+  paths.push(...EVERGREEN_PAGES.map((page) => page.path));
   return paths;
 }
 
@@ -659,6 +674,7 @@ function pageKind(pathname) {
   if (pathname === '/todays-deals' || pathname === '/today' || pathname === '/new') return 'today';
   if (LANDINGS[pathname]) return 'landing';
   if (collectionByPath(pathname)) return 'collection';
+  if (evergreenByPath(pathname)) return 'evergreen';
   if (/^\/brand\/[a-z0-9-]+$/.test(pathname)) return 'brand';
   if (/^\/category\/[a-z0-9-]+$/.test(pathname)) return 'category';
   return 'static';
@@ -726,6 +742,7 @@ export function sendStorefront(req, res, { html, prepare }) {
       focusDeal: row,
       navCategories: categoriesWithDeals(catalog),
       navBrands: brandsWithDeals(catalog),
+      evergreenPages: FEATURED_EVERGREEN_PAGES,
       amazonHtml: renderAmazonSnapshotBlock({ kind: 'deal', deal: row })
     }));
     return;
@@ -737,6 +754,7 @@ export function sendStorefront(req, res, { html, prepare }) {
       heading: 'Page not found',
       intro: 'This page is not on DealsLuxy.',
       showDeals: false,
+      evergreenPages: FEATURED_EVERGREEN_PAGES,
       amazonHtml: renderAmazonSnapshotBlock()
     }));
     return;
@@ -744,38 +762,52 @@ export function sendStorefront(req, res, { html, prepare }) {
 
   const kind = pageKind(pathname);
   const catalog = cachedCatalog(prepare);
+  const evergreen = kind === 'evergreen' ? evergreenByPath(pathname) : null;
   const brand = kind === 'brand' ? brandBySlug(pathname.split('/')[2]) : null;
   const collection = kind === 'collection' ? collectionByPath(pathname) : null;
   const category = kind === 'category'
     ? categoryBySlug(pathname.split('/')[2])
     : (kind === 'landing' ? landingCategory(pathname) : collection);
-  const selected = selectSnapshotDeals(kind, catalog, {
-    brand,
-    category,
-    brands: mixBrands(prepare)
-  });
+  const selected = kind === 'evergreen'
+    ? selectEvergreenDeals(evergreen, catalog, { limit: 24 })
+    : selectSnapshotDeals(kind, catalog, {
+      brand,
+      category,
+      brands: mixBrands(prepare)
+    });
+  const relatedFallback = kind === 'evergreen' && selected.length === 0
+    ? relatedEvergreenDeals(evergreen, catalog, { limit: 8 })
+    : [];
+  const shownDeals = selected.length ? selected : relatedFallback;
   const listingKind = kind === 'brand' || kind === 'category' || kind === 'collection';
   const indexable = listingKind ? selected.length > 0 : true;
   const counted = kind === 'brand' && brand ? dealsForBrand(catalog, brand).length : selected.length;
   const meta = resolveMeta(pathname, null, {
-    deals: selected,
+    deals: shownDeals,
     indexable: indexable && metaProbe.robots !== 'noindex, follow' && metaProbe.robots !== 'noindex, nofollow',
     dealCount: listingKind ? counted : undefined
   });
-  const showDeals = kind === 'home' || kind === 'today' || kind === 'brand' || kind === 'category' || kind === 'landing' || kind === 'collection';
+  const showDeals = kind === 'home' || kind === 'today' || kind === 'brand' || kind === 'category' || kind === 'landing' || kind === 'collection' || kind === 'evergreen';
+  const amazonContext = kind === 'evergreen' ? evergreenAmazonContext(evergreen) : { kind, brand, category };
   finish(200, meta, renderStorefrontSnapshot({
     heading: meta.heading || meta.title,
     intro: meta.intro || meta.description,
-    deals: selected,
+    deals: shownDeals,
     showDeals,
-    emptyMessage: kind === 'brand'
-      ? 'No current deals for this brand. Browse active brands or all deals.'
-      : 'No current deals.',
+    fallbackNote: kind === 'evergreen' && selected.length === 0
+      ? 'No current deals in this collection. Related deals are listed below, and you can compare live prices on Amazon.'
+      : '',
+    emptyMessage: kind === 'evergreen'
+      ? 'No current deals in this collection. Related deals are listed below, and you can compare live prices on Amazon.'
+      : (kind === 'brand'
+        ? 'No current deals for this brand. Browse active brands or all deals.'
+        : 'No current deals.'),
     navCategories: categoriesWithDeals(catalog),
     navBrands: brandsWithDeals(catalog),
     relatedCollections: kind === 'collection'
       ? COLLECTION_PAGES.filter((page) => page.path !== pathname)
-      : [],
-    amazonHtml: renderAmazonSnapshotBlock({ kind, brand, category })
+      : (kind === 'evergreen' ? relatedEvergreenPages(evergreen) : []),
+    evergreenPages: FEATURED_EVERGREEN_PAGES,
+    amazonHtml: renderAmazonSnapshotBlock(amazonContext)
   }));
 }
