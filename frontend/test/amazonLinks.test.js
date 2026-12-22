@@ -8,12 +8,17 @@ import {
   AMAZON_FEATURED_BRANDS,
   AMAZON_FEATURED_CATEGORIES,
   AMAZON_LINK_REL,
+  AMAZON_STRIP_CHIPS,
   SITE_AFFILIATE_DISCLOSURE,
   amazonBrandCtaLabel,
   amazonBrandDealsUrl,
   amazonCategoryCtaLabel,
   amazonCategoryDealsUrl,
+  amazonCompareSearchUrl,
+  amazonSearchUrl,
   amazonTodaysDealsUrl,
+  buildAmazonCompareQuery,
+  isAmazonSourcedDeal,
   isDirectAmazonAssociateUrl
 } from '../src/utils/amazonLinks.js';
 
@@ -84,9 +89,18 @@ test('Amazon UI uses sponsored outbound attributes and no static prices', () => 
   assert.match(outbound, /isDirectAmazonAssociateUrl/);
 
   const strip = readSrc('src/components/AmazonLiveDealsStrip.jsx');
-  assert.match(strip, /Shop Live Deals on Amazon/);
-  assert.match(strip, /Check live price on Amazon/);
+  assert.match(strip, /Compare live luxury deals on Amazon/);
+  assert.match(strip, /AMAZON_STRIP_CHIPS/);
+  assert.match(strip, /AMAZON_ASSOCIATE_DISCLOSURE/);
   assert.equal(/\$\d/.test(strip), false);
+
+  const compare = readSrc('src/components/AmazonComparePriceCta.jsx');
+  assert.match(compare, /Compare price on Amazon/);
+  assert.match(compare, /useAmazonAssociateTag/);
+  assert.match(compare, /isAmazonSourcedDeal/);
+  assert.match(compare, /amazonCompareSearchUrl/);
+  assert.equal(/\$\d/.test(compare), false);
+  assert.equal(compare.includes('dealsluxy-20'), false);
 
   const cta = readSrc('src/components/AmazonDealCta.jsx');
   assert.match(cta, /Shop live deals on Amazon/);
@@ -96,5 +110,42 @@ test('Amazon UI uses sponsored outbound attributes and no static prices', () => 
   assert.match(readSrc('src/pages/BrandPage.jsx'), /AmazonDealCta/);
   assert.match(readSrc('src/pages/CategoryPage.jsx'), /AmazonDealCta/);
   assert.match(readSrc('src/pages/HomePage.jsx'), /AmazonLiveDealsStrip/);
+  assert.match(readSrc('src/components/DealPreview.jsx'), /AmazonComparePriceCta/);
+  assert.match(readSrc('src/pages/DealLandingPage.jsx'), /AmazonComparePriceCta/);
+  assert.match(readSrc('src/components/DealQueryModal.jsx'), /DealPreviewTrackCta deal=\{deal\}/);
   assert.equal(readSrc('src/components/DealCard.jsx').includes('amazon.com'), false);
+
+  const home = readSrc('src/pages/HomePage.jsx');
+  const stripIndex = home.indexOf('<AmazonLiveDealsStrip');
+  const gridIndex = home.indexOf('deals.map((deal, index)');
+  assert.equal(stripIndex > -1 && gridIndex > -1 && stripIndex < gridIndex, true);
+});
+
+test('compare query builder and homepage chips produce direct tagged Amazon searches', () => {
+  const tag = 'dealsluxy-20';
+  assert.equal(
+    buildAmazonCompareQuery({
+      brand: 'Invicta',
+      title: '[BNIB] Invicta Pro Diver 43123 Stainless Steel Watch 100% AUTHENTIC W/ BOX'
+    }),
+    'Invicta Pro Diver 43123 Stainless Steel Watch'
+  );
+  const href = amazonCompareSearchUrl({
+    brand: 'Seiko',
+    title: 'Seiko 5 Sports SRPD55K1 Automatic Watch BNWT',
+    source: 'ebay'
+  }, tag);
+  assert.equal(isDirectAmazonAssociateUrl(href, tag), true);
+  assert.equal(new URL(href).searchParams.get('k'), 'Seiko 5 Sports SRPD55K1 Automatic Watch');
+  assert.equal(isAmazonSourcedDeal({ source: 'cj', seller_name: 'Ashford' }), false);
+
+  assert.deepEqual(
+    AMAZON_STRIP_CHIPS.map((chip) => chip.label),
+    ['Watches', 'Sunglasses', 'Handbags', 'Jewelry', 'Invicta', 'Ray-Ban', 'Michael Kors', 'Coach', 'Fossil', 'Seiko', 'Citizen']
+  );
+  for (const chip of AMAZON_STRIP_CHIPS) {
+    const chipHref = amazonSearchUrl(chip.query, tag);
+    assert.equal(isDirectAmazonAssociateUrl(chipHref, tag), true);
+    assert.equal(chipHref.includes('/api/track/'), false);
+  }
 });

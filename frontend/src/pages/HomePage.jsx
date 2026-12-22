@@ -247,6 +247,8 @@ export default function HomePage() {
         </div>
       </div>
 
+      <AmazonLiveDealsStrip />
+
       <div className="hidden md:block">
         <TelegramChannelCta />
       </div>
@@ -355,7 +357,6 @@ export default function HomePage() {
         )}
       </main>
 
-      <AmazonLiveDealsStrip />
       <div className="md:hidden">
         <TelegramChannelCta />
       </div>

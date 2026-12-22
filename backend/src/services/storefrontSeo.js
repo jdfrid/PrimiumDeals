@@ -726,7 +726,7 @@ export function sendStorefront(req, res, { html, prepare }) {
       focusDeal: row,
       navCategories: categoriesWithDeals(catalog),
       navBrands: brandsWithDeals(catalog),
-      amazonHtml: renderAmazonSnapshotBlock()
+      amazonHtml: renderAmazonSnapshotBlock({ kind: 'deal', deal: row })
     }));
     return;
   }
