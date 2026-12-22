@@ -8,6 +8,7 @@ import AffiliateDisclosure from '../components/AffiliateDisclosure';
 import TelegramChannelCta from '../components/TelegramChannelCta';
 import DealCard from '../components/DealCard';
 import AmazonLiveDealsStrip from '../components/AmazonLiveDealsStrip';
+import ShopByBrandPrice from '../components/ShopByBrandPrice';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import { displayCategoryName, formatDealCount, listingSearchParams, splitCategoryChips } from '../utils/catalogUi';
 
@@ -360,6 +361,7 @@ export default function HomePage() {
       <div className="md:hidden">
         <TelegramChannelCta />
       </div>
+      <ShopByBrandPrice />
       <NewsletterFooter />
       <NewsletterPopup />
     </div>

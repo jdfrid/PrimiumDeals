@@ -3,6 +3,7 @@ import { brandsForSetting, dealMatchesBrand } from '../services/dealCuration.js'
 import { brandDirectory, brandsWithDeals } from '../services/storefrontContent.js';
 import { diversifyDealPages } from '../services/catalogDiversity.js';
 import { collectionBySlug, selectCollectionDeals } from '../services/storefrontContent.js';
+import { evergreenBySlug } from '../services/evergreenLandings.js';
 
 export const getDeals = (req, res) => {
   const { page = 1, limit = 20, category, minDiscount = 0, search, active = 1 } = req.query;
@@ -138,7 +139,7 @@ export const getPublicDeals = (req, res) => {
     params.push(source);
   }
   
-  const collectionPage = collectionBySlug(collection);
+  const collectionPage = collectionBySlug(collection) || evergreenBySlug(collection);
   if (collection && !collectionPage) {
     return res.status(404).json({ error: 'Unknown collection' });
   }

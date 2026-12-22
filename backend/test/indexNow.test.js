@@ -118,6 +118,8 @@ test('full IndexNow submission includes sitemap collections and runs once per da
   const urls = collectIndexableUrls(prepare);
   assert.ok(urls.includes('https://dealsluxy.com/'));
   assert.ok(urls.includes('https://dealsluxy.com/gifts-under-100'));
+  assert.ok(urls.includes('https://dealsluxy.com/deals/invicta'));
+  assert.ok(urls.includes('https://dealsluxy.com/deals/luxury-watches'));
   assert.ok(urls.includes('https://dealsluxy.com/deal/3'));
   assert.ok(urls.includes('https://dealsluxy.com/sitemap.xml'));
 

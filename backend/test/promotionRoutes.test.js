@@ -110,6 +110,8 @@ test('IndexNow key file, category RSS, sitemap collections, and admin auth', asy
     assert.match(sitemapBody, /\/best-watches-under-100/);
     assert.match(sitemapBody, /\/best-sunglasses-under-150/);
     assert.match(sitemapBody, /\/end-of-year-sale/);
+    assert.match(sitemapBody, /\/deals\/invicta/);
+    assert.match(sitemapBody, /\/deals\/watches-under-100/);
 
     const indexNowAdmin = await fetch(`http://127.0.0.1:${port}/api/admin/indexnow/submit`, { method: 'POST' });
     const digestAdmin = await fetch(`http://127.0.0.1:${port}/api/admin/telegram/digest`, { method: 'POST' });
@@ -121,5 +123,13 @@ test('IndexNow key file, category RSS, sitemap collections, and admin auth', asy
     const payload = await collection.json();
     assert.equal(payload.deals.length >= 1, true);
     assert.equal(payload.deals.every((deal) => Number(deal.current_price) <= 100), true);
+
+    const evergreen = await fetch(`http://127.0.0.1:${port}/api/public/deals?collection=watches-under-100`);
+    assert.equal(evergreen.status, 200);
+    const evergreenPayload = await evergreen.json();
+    assert.equal(evergreenPayload.deals.every((deal) => Number(deal.current_price) <= 100), true);
+
+    const unknownEvergreen = await fetch(`http://127.0.0.1:${port}/api/public/deals?collection=not-a-collection`);
+    assert.equal(unknownEvergreen.status, 404);
   });
 });
