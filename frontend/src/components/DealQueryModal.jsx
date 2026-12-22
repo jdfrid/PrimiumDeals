@@ -74,7 +74,7 @@ export default function DealQueryModal() {
           footer={
             deal ? (
               <>
-                <DealPreviewTrackCta dealId={deal.id} />
+                <DealPreviewTrackCta deal={deal} />
                 <button type="button" onClick={close} className="w-full text-sm text-gray-500 hover:text-gray-800 py-2">
                   Close
                 </button>

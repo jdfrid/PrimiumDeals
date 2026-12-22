@@ -8,6 +8,7 @@ import { getDealShareUrl } from '../utils/dealShareUrl';
 import { productJsonLd } from '../utils/productJsonLd';
 import { useSeoSnapshot } from '../utils/seoSnapshot';
 import TelegramChannelCta from '../components/TelegramChannelCta';
+import AmazonComparePriceCta from '../components/AmazonComparePriceCta';
 import { shopCtaLabel } from '../utils/catalogUi';
 import { getTrackClickUrl } from '../utils/trackClickUrl';
 import { trackOutboundDealClick } from '../utils/analytics';
@@ -70,7 +71,7 @@ export default function DealLandingPage() {
   };
 
   return (
-    <div className="bg-gray-50 pb-32 md:pb-8">
+    <div className="bg-gray-50 pb-44 md:pb-8">
       <main className="mx-auto max-w-6xl px-4 py-6 md:py-8">
         <p className="mb-4 text-sm">
           <Link to="/" className="inline-flex min-h-11 items-center text-gray-600 hover:text-gray-900">← All deals</Link>
@@ -117,22 +118,25 @@ export default function DealLandingPage() {
 
       {deal ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur md:hidden">
-          <div className="mx-auto flex max-w-6xl items-center gap-3">
-            <div className="min-w-0">
-              <div className="text-lg font-bold text-gray-900">${Number(deal.current_price).toFixed(0)}</div>
-              <div className="truncate text-xs text-gray-500">{shopCtaLabel(deal)}</div>
+          <div className="mx-auto max-w-6xl space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0">
+                <div className="text-lg font-bold text-gray-900">${Number(deal.current_price).toFixed(0)}</div>
+                <div className="truncate text-xs text-gray-500">{shopCtaLabel(deal)}</div>
+              </div>
+              <a
+                href={getTrackClickUrl(deal.id)}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={(event) => {
+                  trackOutboundDealClick(deal, { href: event.currentTarget.href });
+                }}
+                className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-red-500 px-4 font-semibold text-white"
+              >
+                {shopCtaLabel(deal)}
+              </a>
             </div>
-            <a
-              href={getTrackClickUrl(deal.id)}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              onClick={(event) => {
-                trackOutboundDealClick(deal, { href: event.currentTarget.href });
-              }}
-              className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-red-500 px-4 font-semibold text-white"
-            >
-              {shopCtaLabel(deal)}
-            </a>
+            <AmazonComparePriceCta deal={deal} compact />
           </div>
         </div>
       ) : null}

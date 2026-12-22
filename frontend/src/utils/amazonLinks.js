@@ -3,13 +3,17 @@ export {
   AMAZON_FEATURED_BRANDS,
   AMAZON_FEATURED_CATEGORIES,
   AMAZON_LINK_REL,
+  AMAZON_STRIP_CHIPS,
   DEFAULT_AMAZON_ASSOCIATE_TAG,
   amazonBrandCtaLabel,
   amazonBrandDealsUrl,
   amazonCategoryCtaLabel,
   amazonCategoryDealsUrl,
+  amazonCompareSearchUrl,
   amazonSearchUrl,
   amazonTodaysDealsUrl,
+  buildAmazonCompareQuery,
+  isAmazonSourcedDeal,
   isDirectAmazonAssociateUrl,
   resolveAmazonAssociateTag
 } from '../../../backend/src/utils/amazonAssociates.js';

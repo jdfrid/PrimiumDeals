@@ -4,6 +4,7 @@ import { hasDisplayedDiscount } from '../utils/dealDisplay';
 import { trackOutboundDealClick } from '../utils/analytics';
 import { inferBrandName } from '../data/catalog';
 import AffiliateDisclosure from './AffiliateDisclosure';
+import AmazonComparePriceCta from './AmazonComparePriceCta';
 import SourceBadge from './SourceBadge';
 import DealImage from './DealImage';
 import { sellerNameForSource } from '../data/catalog';
@@ -155,6 +156,7 @@ export function DealPreviewTrackCta({ deal, dealId, className = '' }) {
         <ShoppingBag size={18} />
         {label}
       </a>
+      <AmazonComparePriceCta deal={deal} />
       <AffiliateDisclosure />
     </div>
   );

@@ -2,14 +2,18 @@ import { ALIEXPRESS_OFFICIAL_BRANDS, CJ_AUTHORIZED_BRANDS, DEFAULT_LUXURY_BRANDS
 import { brandFromTitle, diversifyDealPages } from './catalogDiversity.js';
 import {
   AMAZON_ASSOCIATE_DISCLOSURE,
-  AMAZON_FEATURED_BRANDS,
   AMAZON_FEATURED_CATEGORIES,
+  AMAZON_STRIP_CHIPS,
   AMAZON_LINK_REL,
   amazonBrandCtaLabel,
   amazonBrandDealsUrl,
   amazonCategoryCtaLabel,
   amazonCategoryDealsUrl,
+  amazonCompareSearchUrl,
+  amazonSearchUrl,
   amazonTodaysDealsUrl,
+  buildAmazonCompareQuery,
+  isAmazonSourcedDeal,
   resolveAmazonAssociateTag
 } from '../utils/amazonAssociates.js';
 
@@ -479,10 +483,19 @@ function amazonAnchor(href, label) {
   return `<a href="${escapeHtml(href)}" target="_blank" rel="${AMAZON_LINK_REL}">${escapeHtml(label)}</a>`;
 }
 
-export function renderAmazonSnapshotBlock({ kind, brand, category, tag = resolveAmazonAssociateTag() } = {}) {
+export function renderAmazonSnapshotBlock({ kind, brand, category, deal, tag = resolveAmazonAssociateTag() } = {}) {
   const disclosure = `<p>${escapeHtml(AMAZON_ASSOCIATE_DISCLOSURE)}</p>`;
   if (!tag) return disclosure;
 
+  if (kind === 'deal' && deal) {
+    if (isAmazonSourcedDeal(deal)) return disclosure;
+    const names = brandNames();
+    const inferredBrand = String(deal.brand || '').trim() || brandFromTitle(deal.title, names) || '';
+    const query = buildAmazonCompareQuery({ brand: inferredBrand, title: deal.title });
+    const href = query ? amazonSearchUrl(query, tag) : amazonCompareSearchUrl({ ...deal, brand: inferredBrand }, tag);
+    if (!href) return disclosure;
+    return `<nav aria-label="Compare price on Amazon"><p>${amazonAnchor(href, 'Compare price on Amazon')}</p>${disclosure}</nav>`;
+  }
   if (kind === 'brand' && brand) {
     const href = amazonBrandDealsUrl(brand.name, tag);
     return `<nav aria-label="Amazon brand deals"><p>${amazonAnchor(href, amazonBrandCtaLabel(brand.name))}</p><p>Check live price on Amazon.</p>${disclosure}</nav>`;
@@ -493,13 +506,10 @@ export function renderAmazonSnapshotBlock({ kind, brand, category, tag = resolve
     return `<nav aria-label="Amazon category deals"><p>${amazonAnchor(href, amazonCategoryCtaLabel(labelName))}</p><p>Check live price on Amazon.</p>${disclosure}</nav>`;
   }
   if (kind === 'home' || kind === 'today') {
-    const brandLinks = AMAZON_FEATURED_BRANDS
-      .map((entry) => amazonAnchor(amazonBrandDealsUrl(entry.name, tag), entry.name))
+    const chipLinks = AMAZON_STRIP_CHIPS
+      .map((chip) => amazonAnchor(amazonSearchUrl(chip.query, tag), chip.label))
       .join(' ');
-    const categoryLinks = AMAZON_FEATURED_CATEGORIES
-      .map((entry) => amazonAnchor(amazonCategoryDealsUrl(entry.slug, tag), entry.name))
-      .join(' ');
-    return `<nav aria-label="Shop Live Deals on Amazon"><h2>Shop Live Deals on Amazon</h2><p>${amazonAnchor(amazonTodaysDealsUrl(tag), 'Shop live deals on Amazon')}</p><p>Check live price on Amazon.</p><p>${brandLinks}</p><p>${categoryLinks}</p>${disclosure}</nav>`;
+    return `<nav aria-label="Compare live luxury deals on Amazon"><h2>Compare live luxury deals on Amazon</h2><p>${amazonAnchor(amazonTodaysDealsUrl(tag), 'Compare live luxury deals on Amazon')}</p><p>${chipLinks}</p>${disclosure}</nav>`;
   }
   return disclosure;
 }
